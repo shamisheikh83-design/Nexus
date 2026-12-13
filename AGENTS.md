@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Keep shared team tasks in Lovable Cloud with row-level access scoped to team membership, so teams collaborate without exposing other teams' work.
