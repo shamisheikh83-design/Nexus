@@ -4,6 +4,16 @@ make an app for task tracker for my daily tasks between my team and management
 
 This project was built with [Lovable](https://lovable.dev).
 
+## Executive Operations & Task Management
+
+A focused task system for executive operations: one master task table, a dashboard, category pages, My Tasks,
+activity history, calendar, reports (Excel and PDF export), settings and an Excel import wizard.
+
+- **Data layer:** currently local (browser storage), with the Postgres schema ready in
+  [`docs/database`](docs/database/README.md). Read that file before relying on it for shared use.
+- **Sign-in:** local profile picker (roles: admin, manager, user) until Supabase auth is connected.
+- **Tests:** `npm test` covers flags, task codes, status logic, history, roles, search and the import.
+
 ## Build with Lovable
 
 Continue developing this project in the [Lovable editor](https://lovable.dev/projects/27cd08c1-6378-4b2b-b008-030c06798948).

@@ -1,0 +1,226 @@
+export type Role = "admin" | "manager" | "user";
+export type Group = "Ehtisham" | "Sir Munir" | "Others";
+export type Flag = "Closed" | "Set Due Date" | "Overdue" | "Due This Week" | "On Track";
+export type BandKey = "0-7" | "8-30" | "31-60" | "61-90" | "90+";
+export type Source = "app" | "imported";
+
+export const GROUPS: Group[] = ["Ehtisham", "Sir Munir", "Others"];
+export const FLAGS: Flag[] = ["Overdue", "Due This Week", "On Track", "Set Due Date", "Closed"];
+export const BANDS: { key: BandKey; label: string }[] = [
+  { key: "0-7", label: "0–7" },
+  { key: "8-30", label: "8–30" },
+  { key: "31-60", label: "31–60" },
+  { key: "61-90", label: "61–90" },
+  { key: "90+", label: "90+" },
+];
+
+export interface Company {
+  id: string;
+  name: string;
+  short_code: string;
+  is_active: boolean;
+  sort_order: number;
+}
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  is_active: boolean;
+  sort_order: number;
+}
+export interface Priority {
+  id: string;
+  name: string;
+  rank: number;
+  color: string;
+  is_active: boolean;
+}
+export type SystemKey =
+  | "not_started"
+  | "in_progress"
+  | "pending"
+  | "waiting"
+  | "on_hold"
+  | "completed"
+  | "shifted_mjt"
+  | "cancelled";
+export interface Status {
+  id: string;
+  name: string;
+  is_closed: boolean;
+  color: string;
+  sort_order: number;
+  is_active: boolean;
+  system_key: SystemKey | null;
+}
+export interface Member {
+  id: string;
+  full_name: string;
+  short_code: string;
+  email: string | null;
+  user_id: string | null;
+  role: Role;
+  responsibility_group: Group;
+  is_active: boolean;
+}
+
+export interface Task {
+  id: string;
+  task_code: string;
+  legacy_s_no: string | null;
+  title: string;
+  details: string;
+  category_id: string;
+  company_id: string;
+  assigned_to_id: string;
+  priority_id: string;
+  status_id: string;
+  raised_date: string;
+  due_date: string | null;
+  closed_on: string | null;
+  latest_update: string | null;
+  latest_update_at: string | null;
+  latest_update_by: string | null;
+  next_step: string | null;
+  mjt_job_id: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+  is_deleted: boolean;
+  source: Source;
+}
+export interface TaskUpdate {
+  id: string;
+  task_id: string;
+  note: string;
+  update_date: string;
+  created_by: string | null;
+  source: Source;
+  created_at: string;
+}
+export type EventType =
+  | "created"
+  | "field_changed"
+  | "status_changed"
+  | "closed"
+  | "reopened"
+  | "progress_added"
+  | "deleted"
+  | "imported";
+export interface ActivityEntry {
+  id: string;
+  task_id: string;
+  task_code: string;
+  task_title: string;
+  event_type: EventType;
+  field_name: string | null;
+  old_value: string | null;
+  new_value: string | null;
+  description: string;
+  occurred_at: string;
+  actor_id: string | null;
+  source: Source;
+}
+export interface AuditEntry {
+  id: string;
+  entity: string;
+  entity_id: string | null;
+  action: string;
+  old_value: unknown;
+  new_value: unknown;
+  actor_id: string | null;
+  occurred_at: string;
+}
+export interface Settings {
+  default_company_id: string;
+  default_assignee_id: string;
+  task_code_prefix: string;
+  next_task_number: number;
+  due_soon_days: number;
+  stale_update_days: number;
+  long_pending_days: number;
+}
+export interface ImportBatch {
+  id: string;
+  file_name: string;
+  imported_by: string | null;
+  imported_at: string;
+  summary: ImportSummary;
+}
+export interface ImportSummary {
+  totalRows: number;
+  imported: number;
+  duplicatesSkipped: number;
+  needsAttention: number;
+  historyImported: number;
+  historyUnmatched: number;
+  lists: Record<string, Record<string, unknown>[]>;
+}
+
+/** tasks_v: a task plus every derived/denormalised field. Never stored. */
+export interface TaskView extends Task {
+  state: "Open" | "Closed";
+  days_open: number;
+  flag: Flag;
+  ageing_band: BandKey | null;
+  responsibility_group: Group;
+  is_stale: boolean;
+  is_long_pending: boolean;
+  sort_rank: 1 | 2 | 3 | 4 | 5;
+  category_name: string;
+  category_icon: string;
+  category_color: string;
+  company_name: string;
+  assignee_name: string;
+  assignee_code: string;
+  priority_name: string;
+  priority_rank: number;
+  priority_color: string;
+  status_name: string;
+  status_color: string;
+  status_key: SystemKey | null;
+  status_closed: boolean;
+  latest_update_author: string | null;
+}
+
+export interface TaskFilters {
+  q?: string;
+  state?: "open" | "closed" | "all";
+  statusIds?: string[];
+  categoryId?: string;
+  companyId?: string;
+  assigneeId?: string;
+  priorityId?: string;
+  flag?: Flag;
+  group?: Group | "notEhtisham";
+  band?: BandKey;
+  stale?: boolean;
+  longPending?: boolean;
+  dueFrom?: string;
+  dueTo?: string;
+  raisedFrom?: string;
+  raisedTo?: string;
+  closedFrom?: string;
+  closedTo?: string;
+  closedWithinDays?: number;
+}
+export type SortKey =
+  | "default"
+  | "code"
+  | "title"
+  | "category"
+  | "company"
+  | "assignee"
+  | "priority"
+  | "status"
+  | "due"
+  | "days"
+  | "latest"
+  | "raised";
+
+export interface Scope {
+  role: Role;
+  memberId: string;
+}

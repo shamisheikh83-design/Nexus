@@ -1,0 +1,641 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  CATEGORY_ICONS,
+  CategoryIcon,
+  Combobox,
+  EmptyState,
+  Field,
+  Pill,
+} from "@/components/app/bits";
+import { ImportWizard } from "@/components/app/ImportWizard";
+import { PageBody, PageHeader } from "@/components/app/Page";
+import { fmtDateTime } from "@/lib/dates";
+import { invalidateData } from "@/lib/hooks";
+import { useDBVersion, useLookups, useSession } from "@/lib/session";
+import * as S from "@/lib/store";
+import type { Group, Role } from "@/lib/types";
+
+export const Route = createFileRoute("/settings")({
+  head: () => ({ meta: [{ title: "Settings — Executive Ops" }] }),
+  component: SettingsPage,
+});
+
+const COLORS = ["#4388d6", "#26966f", "#d99a35", "#d9534f", "#8792a2", "#344b68"];
+type Table = "categories" | "companies" | "priorities" | "statuses" | "members";
+type FieldDef = {
+  key: string;
+  label: string;
+  type: "text" | "number" | "select" | "color" | "switch";
+  options?: { value: string; label: string }[];
+  required?: boolean;
+  createOnly?: boolean;
+};
+const CONFIG: Record<
+  Table,
+  { title: string; fields: FieldDef[]; reorderable: boolean; deletable: boolean; nameKey: string }
+> = {
+  categories: {
+    title: "Category",
+    reorderable: true,
+    deletable: true,
+    nameKey: "name",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      {
+        key: "icon",
+        label: "Icon",
+        type: "select",
+        options: Object.keys(CATEGORY_ICONS).map((k) => ({ value: k, label: k })),
+      },
+      { key: "color", label: "Colour", type: "color" },
+      { key: "is_active", label: "Active", type: "switch" },
+    ],
+  },
+  companies: {
+    title: "Company",
+    reorderable: true,
+    deletable: true,
+    nameKey: "name",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "short_code", label: "Short code", type: "text" },
+      { key: "is_active", label: "Active", type: "switch" },
+    ],
+  },
+  priorities: {
+    title: "Priority",
+    reorderable: false,
+    deletable: true,
+    nameKey: "name",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "rank", label: "Rank (1 = highest)", type: "number" },
+      { key: "color", label: "Colour", type: "color" },
+      { key: "is_active", label: "Active", type: "switch" },
+    ],
+  },
+  statuses: {
+    title: "Status",
+    reorderable: true,
+    deletable: true,
+    nameKey: "name",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true },
+      { key: "color", label: "Colour", type: "color" },
+      { key: "is_closed", label: "Closes the task", type: "switch", createOnly: true },
+      { key: "is_active", label: "Active", type: "switch" },
+    ],
+  },
+  members: {
+    title: "Team member",
+    reorderable: false,
+    deletable: false,
+    nameKey: "full_name",
+    fields: [
+      { key: "full_name", label: "Full name", type: "text", required: true },
+      { key: "short_code", label: "Short code (e.g. EHT)", type: "text", required: true },
+      { key: "email", label: "Email", type: "text" },
+      {
+        key: "role",
+        label: "Role",
+        type: "select",
+        options: [
+          { value: "admin", label: "Admin" },
+          { value: "manager", label: "Manager" },
+          { value: "user", label: "User" },
+        ],
+      },
+      {
+        key: "responsibility_group",
+        label: "Responsibility group",
+        type: "select",
+        options: [
+          { value: "Ehtisham", label: "Ehtisham" },
+          { value: "Sir Munir", label: "Sir Munir" },
+          { value: "Others", label: "Others" },
+        ],
+      },
+      { key: "login", label: "Can sign in (linked login)", type: "switch" },
+      { key: "is_active", label: "Active", type: "switch" },
+    ],
+  },
+};
+
+function LookupTab({ table }: { table: Table }) {
+  const cfg = CONFIG[table];
+  const { scope } = useSession();
+  const qc = useQueryClient();
+  const v = useDBVersion();
+  const rows = (S.getDB()[table] as unknown as Record<string, unknown>[])
+    .slice()
+    .sort(
+      (a, b) =>
+        ((a.sort_order as number) ?? (a.rank as number) ?? 0) -
+        ((b.sort_order as number) ?? (b.rank as number) ?? 0),
+    );
+  void v;
+  const [edit, setEdit] = useState<Record<string, unknown> | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const run = (fn: () => void, ok?: string) => {
+    try {
+      fn();
+      invalidateData(qc);
+      if (ok) toast.success(ok);
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save.");
+      return false;
+    }
+  };
+  const openNew = () => {
+    const d: Record<string, unknown> = { is_active: true };
+    if (table === "categories")
+      Object.assign(d, { icon: "Briefcase", color: COLORS[0], sort_order: rows.length + 1 });
+    if (table === "companies") Object.assign(d, { sort_order: rows.length + 1, short_code: "" });
+    if (table === "priorities") Object.assign(d, { color: COLORS[4], rank: rows.length + 1 });
+    if (table === "statuses")
+      Object.assign(d, { color: COLORS[4], is_closed: false, sort_order: rows.length + 1 });
+    if (table === "members")
+      Object.assign(d, {
+        role: "user",
+        responsibility_group: "Others",
+        login: false,
+        short_code: "",
+      });
+    setIsNew(true);
+    setEdit(d);
+  };
+  const openEdit = (r: Record<string, unknown>) => {
+    setIsNew(false);
+    setEdit({ ...r, login: !!r.user_id });
+  };
+  const save = () => {
+    if (!edit) return;
+    const row = { ...edit } as Record<string, unknown>;
+    if (table === "members") {
+      row.user_id = row.login ? (row.user_id ?? S.uid()) : null;
+      delete row.login;
+      if (!row.email) row.email = null;
+    }
+    if (run(() => S.saveLookup(scope!, table, row as never), `${cfg.title} saved`)) setEdit(null);
+  };
+  const move = (i: number, dir: number) => {
+    const ids = rows.map((r) => r.id as string);
+    const j = i + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    run(() => S.reorder(scope!, table as "categories", ids));
+  };
+  const remove = (r: Record<string, unknown>) =>
+    run(
+      () => S.deleteLookup(scope!, table as "categories", r.id as string),
+      `${r[cfg.nameKey]} deleted`,
+    );
+  const toggleActive = (r: Record<string, unknown>) =>
+    run(() =>
+      S.saveLookup(scope!, table, { id: r.id as string, is_active: !r.is_active } as never),
+    );
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end">
+        <Button onClick={openNew}>
+          <Plus />
+          Add {cfg.title.toLowerCase()}
+        </Button>
+      </div>
+      <div className="card-surface divide-y">
+        {rows.map((r, i) => {
+          const sys = table === "statuses" && !!r.system_key;
+          return (
+            <div
+              key={r.id as string}
+              className={`flex flex-wrap items-center gap-3 px-3.5 py-2.5 ${r.is_active === false ? "opacity-60" : ""}`}
+            >
+              {table === "categories" && (
+                <CategoryIcon name={r.icon as string} color={r.color as string} />
+              )}
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="truncate text-[14px] font-medium">{r[cfg.nameKey] as string}</p>
+                <p className="meta flex flex-wrap items-center gap-x-2">
+                  {table === "members" && (
+                    <>
+                      {r.short_code as string} ·{" "}
+                      <span className="capitalize">{r.role as string}</span> ·{" "}
+                      {r.responsibility_group as string} · {r.user_id ? "can sign in" : "no login"}
+                    </>
+                  )}
+                  {table === "companies" && (r.short_code as string)}
+                  {table === "priorities" && <>Rank {r.rank as number}</>}
+                  {table === "statuses" && (
+                    <>
+                      {r.is_closed ? "Closed" : "Open"} status{sys ? " · system" : ""}
+                    </>
+                  )}
+                  {r.is_active === false && <span>· inactive</span>}
+                </p>
+              </div>
+              {(table === "priorities" || table === "statuses") && (
+                <Pill color={r.color as string}>{r[cfg.nameKey] as string}</Pill>
+              )}
+              <div className="flex items-center gap-0.5">
+                {cfg.reorderable && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Move ${r[cfg.nameKey]} up`}
+                      disabled={i === 0}
+                      onClick={() => move(i, -1)}
+                      className="size-8"
+                    >
+                      <ArrowUp />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Move ${r[cfg.nameKey]} down`}
+                      disabled={i === rows.length - 1}
+                      onClick={() => move(i, 1)}
+                      className="size-8"
+                    >
+                      <ArrowDown />
+                    </Button>
+                  </>
+                )}
+                <Switch
+                  checked={r.is_active !== false}
+                  onCheckedChange={() => toggleActive(r)}
+                  aria-label={`Active: ${r[cfg.nameKey]}`}
+                  className="mx-2"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Edit ${r[cfg.nameKey]}`}
+                  onClick={() => openEdit(r)}
+                  className="size-8"
+                >
+                  <Pencil />
+                </Button>
+                {cfg.deletable && !sys && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Delete ${r[cfg.nameKey]}`}
+                    onClick={() => remove(r)}
+                    className="size-8 text-st-red"
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <Dialog
+        open={!!edit}
+        onOpenChange={(o) => {
+          if (!o) setEdit(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                {isNew ? `Add ${cfg.title.toLowerCase()}` : `Edit ${cfg.title.toLowerCase()}`}
+              </DialogTitle>
+              <DialogDescription>Changes are written to the audit log.</DialogDescription>
+            </DialogHeader>
+            <div className="my-4 space-y-3.5">
+              {cfg.fields.map((f) => {
+                const val = edit?.[f.key];
+                const locked = f.createOnly && !isNew;
+                if (f.type === "switch")
+                  return (
+                    <label
+                      key={f.key}
+                      className="flex items-center justify-between gap-3 text-[13px] font-medium text-slate"
+                    >
+                      {f.label}
+                      {locked && <span className="meta">locked</span>}
+                      <Switch
+                        disabled={locked}
+                        checked={!!val}
+                        onCheckedChange={(c) => setEdit((e) => ({ ...e!, [f.key]: c }))}
+                        aria-label={f.label}
+                      />
+                    </label>
+                  );
+                return (
+                  <Field key={f.key} label={f.label} required={f.required} htmlFor={`f-${f.key}`}>
+                    {f.type === "text" && (
+                      <Input
+                        id={`f-${f.key}`}
+                        value={(val as string) ?? ""}
+                        onChange={(e) => setEdit((x) => ({ ...x!, [f.key]: e.target.value }))}
+                      />
+                    )}
+                    {f.type === "number" && (
+                      <Input
+                        id={`f-${f.key}`}
+                        type="number"
+                        min={1}
+                        value={(val as number) ?? ""}
+                        onChange={(e) =>
+                          setEdit((x) => ({ ...x!, [f.key]: Number(e.target.value) }))
+                        }
+                      />
+                    )}
+                    {f.type === "select" && (
+                      <Combobox
+                        ariaLabel={f.label}
+                        value={val as string}
+                        onChange={(x) => setEdit((p) => ({ ...p!, [f.key]: x }))}
+                        options={f.options!}
+                      />
+                    )}
+                    {f.type === "color" && (
+                      <div className="flex gap-2">
+                        {COLORS.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            aria-label={`Colour ${c}`}
+                            aria-pressed={val === c}
+                            onClick={() => setEdit((p) => ({ ...p!, [f.key]: c }))}
+                            className="size-8 rounded-full border-2 max-md:size-11"
+                            style={{
+                              backgroundColor: c,
+                              borderColor: val === c ? "#17243a" : "transparent",
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </Field>
+                );
+              })}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEdit(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
+  const lk = useLookups();
+  const { scope } = useSession();
+  const qc = useQueryClient();
+  const s = lk.settings;
+  const [f, setF] = useState({ ...s });
+  useEffect(() => setF({ ...s }), [s, lk.v]);
+  const max = S.getDB().tasks.reduce((a, t) => Math.max(a, S.codeNumber(t.task_code)), 0);
+  const save = () => {
+    try {
+      S.saveSettings(
+        scope!,
+        kind === "defaults"
+          ? { default_company_id: f.default_company_id, default_assignee_id: f.default_assignee_id }
+          : kind === "taskid"
+            ? { task_code_prefix: f.task_code_prefix, next_task_number: Number(f.next_task_number) }
+            : {
+                due_soon_days: Number(f.due_soon_days),
+                stale_update_days: Number(f.stale_update_days),
+                long_pending_days: Number(f.long_pending_days),
+              },
+      );
+      invalidateData(qc);
+      toast.success("Settings saved");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not save.");
+    }
+  };
+  const num = (
+    k: "due_soon_days" | "stale_update_days" | "long_pending_days" | "next_task_number",
+  ) => (
+    <Input
+      type="number"
+      min={1}
+      value={f[k]}
+      onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value as unknown as number }))}
+    />
+  );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      className="card-surface max-w-xl space-y-4 p-5"
+    >
+      {kind === "defaults" && (
+        <>
+          <Field label="Default company">
+            <Combobox
+              ariaLabel="Default company"
+              value={f.default_company_id}
+              onChange={(v) => setF((x) => ({ ...x, default_company_id: v }))}
+              options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
+            />
+          </Field>
+          <Field label="Default assignee">
+            <Combobox
+              ariaLabel="Default assignee"
+              value={f.default_assignee_id}
+              onChange={(v) => setF((x) => ({ ...x, default_assignee_id: v }))}
+              options={lk.members.map((m) => ({
+                value: m.id,
+                label: m.full_name,
+                hint: m.short_code,
+              }))}
+            />
+          </Field>
+        </>
+      )}
+      {kind === "taskid" && (
+        <>
+          <Field label="Prefix" htmlFor="s-prefix">
+            <Input
+              id="s-prefix"
+              value={f.task_code_prefix}
+              onChange={(e) => setF((x) => ({ ...x, task_code_prefix: e.target.value }))}
+            />
+          </Field>
+          <Field
+            label={`Next number (can't go below ${Math.max(max + 1, s.next_task_number)})`}
+            htmlFor="s-next"
+          >
+            {num("next_task_number")}
+          </Field>
+          <p className="meta">
+            The next task will be {f.task_code_prefix}
+            {String(f.next_task_number).padStart(3, "0")}. Existing Task IDs never change.
+          </p>
+        </>
+      )}
+      {kind === "dashboard" && (
+        <>
+          <Field label="“Due this week” window (days)" htmlFor="s-soon">
+            {num("due_soon_days")}
+          </Field>
+          <Field label="Stale update after (days)" htmlFor="s-stale">
+            {num("stale_update_days")}
+          </Field>
+          <Field label="Long pending after (days)" htmlFor="s-long">
+            {num("long_pending_days")}
+          </Field>
+        </>
+      )}
+      <Button type="submit">Save</Button>
+    </form>
+  );
+}
+
+function AuditTab() {
+  const v = useDBVersion();
+  void v;
+  const rows = S.getDB().audit.slice().reverse().slice(0, 300);
+  if (!rows.length)
+    return (
+      <div className="card-surface">
+        <EmptyState text="No settings changes yet." />
+      </div>
+    );
+  return (
+    <div className="card-surface overflow-x-auto">
+      <table className="w-full min-w-[640px] border-collapse text-[13px]">
+        <thead>
+          <tr className="border-b text-left text-[12px] text-slate">
+            <th className="px-3 py-2 font-medium">When</th>
+            <th className="px-3 py-2 font-medium">Who</th>
+            <th className="px-3 py-2 font-medium">Entity</th>
+            <th className="px-3 py-2 font-medium">Action</th>
+            <th className="px-3 py-2 font-medium">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((a) => {
+            const nv = a.new_value as Record<string, unknown> | null;
+            const ov = a.old_value as Record<string, unknown> | null;
+            const name = (nv?.name ?? nv?.full_name ?? ov?.name ?? ov?.full_name ?? "") as string;
+            const diff =
+              nv && ov && typeof nv === "object"
+                ? Object.keys(nv)
+                    .filter((k) => JSON.stringify(nv[k]) !== JSON.stringify(ov[k]))
+                    .map((k) => `${k}: ${String(ov[k] ?? "—")} → ${String(nv[k] ?? "—")}`)
+                    .join("; ")
+                : "";
+            return (
+              <tr key={a.id} className="border-b last:border-0 align-top">
+                <td className="whitespace-nowrap px-3 py-2">{fmtDateTime(a.occurred_at)}</td>
+                <td className="px-3 py-2">{S.memberName(a.actor_id)}</td>
+                <td className="px-3 py-2">{a.entity}</td>
+                <td className="px-3 py-2 capitalize">{a.action}</td>
+                <td className="px-3 py-2 text-slate">
+                  {name} {diff}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SettingsPage() {
+  const { scope } = useSession();
+  if (scope?.role !== "admin")
+    return (
+      <>
+        <PageHeader title="Settings" />
+        <PageBody>
+          <div className="card-surface">
+            <EmptyState text="Settings are available to admins only." />
+          </div>
+        </PageBody>
+      </>
+    );
+  const tabs: [string, string][] = [
+    ["categories", "Categories"],
+    ["companies", "Companies"],
+    ["members", "Team Members"],
+    ["priorities", "Priorities"],
+    ["statuses", "Statuses"],
+    ["defaults", "Defaults"],
+    ["taskid", "Task ID"],
+    ["dashboard", "Dashboard"],
+    ["import", "Data Import"],
+    ["audit", "Audit Log"],
+  ];
+  return (
+    <>
+      <PageHeader title="Settings" />
+      <PageBody>
+        <Tabs defaultValue="categories">
+          <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+            <TabsList className="h-auto w-max flex-nowrap bg-light-grey">
+              {tabs.map(([v, l]) => (
+                <TabsTrigger key={v} value={v} className="max-md:min-h-11">
+                  {l}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          {(["categories", "companies", "members", "priorities", "statuses"] as Table[]).map(
+            (t) => (
+              <TabsContent key={t} value={t} className="mt-4">
+                <LookupTab table={t} />
+              </TabsContent>
+            ),
+          )}
+          <TabsContent value="defaults" className="mt-4">
+            <SettingsForm kind="defaults" />
+          </TabsContent>
+          <TabsContent value="taskid" className="mt-4">
+            <SettingsForm kind="taskid" />
+          </TabsContent>
+          <TabsContent value="dashboard" className="mt-4">
+            <SettingsForm kind="dashboard" />
+          </TabsContent>
+          <TabsContent value="import" className="mt-4">
+            <ImportWizard />
+          </TabsContent>
+          <TabsContent value="audit" className="mt-4">
+            <AuditTab />
+          </TabsContent>
+        </Tabs>
+      </PageBody>
+    </>
+  );
+}
+export type { Group, Role };

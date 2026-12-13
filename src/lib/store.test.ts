@@ -1,0 +1,313 @@
+import * as XLSX from "xlsx";
+import { beforeEach, describe, expect, it } from "vitest";
+import { addDays, parseFlexibleDate, setClock, todayPK } from "./dates";
+import {
+  buildPlan,
+  commitImport,
+  autoMatch,
+  TASK_FIELDS,
+  HISTORY_FIELDS,
+  parseWorkbook,
+  type PlanInput,
+} from "./importer";
+import { dashboard } from "./queries";
+import {
+  addProgress,
+  createTask,
+  feedFor,
+  getDB,
+  getTaskByCode,
+  queryTasks,
+  reopenTask,
+  resetDB,
+  RuleError,
+  statusByKey,
+  updateTask,
+  type NewTaskInput,
+} from "./store";
+import type { Scope } from "./types";
+
+let admin: Scope;
+let base: NewTaskInput;
+const mk = (over: Partial<NewTaskInput> = {}) => createTask(admin, { ...base, ...over });
+
+beforeEach(() => {
+  setClock(() => new Date("2026-12-13T08:00:00Z"));
+  const d = resetDB();
+  admin = { role: "admin", memberId: d.members[0]!.id };
+  base = {
+    title: "Renew licence",
+    details: "Renew the trade licence",
+    category_id: d.categories[0]!.id,
+    company_id: d.companies[0]!.id,
+    assigned_to_id: d.members[0]!.id,
+    priority_id: d.priorities[1]!.id,
+    status_id: statusByKey("not_started").id,
+  };
+});
+
+describe("task creation", () => {
+  it("assigns sequential codes, raised today, Set Due Date flag", () => {
+    const a = mk();
+    const b = mk({ title: "Second" });
+    expect(a.task_code).toBe("T-001");
+    expect(b.task_code).toBe("T-002");
+    expect(a.raised_date).toBe("2026-12-13");
+    expect(a.flag).toBe("Set Due Date");
+    expect(a.days_open).toBe(0);
+    expect(dashboard(admin, {}).kpis.open).toBe(2);
+  });
+  it("is idempotent for a double submit", () => {
+    mk({});
+    const k = "key-1";
+    const one = createTask(admin, base, { idempotencyKey: k });
+    const two = createTask(admin, base, { idempotencyKey: k });
+    expect(two.id).toBe(one.id);
+    expect(getDB().tasks).toHaveLength(2);
+  });
+  it("rolls over to four digits", () => {
+    getDB().settings.next_task_number = 999;
+    expect(mk().task_code).toBe("T-999");
+    expect(mk().task_code).toBe("T-1000");
+  });
+  it("blocks users from creating", () => {
+    const d = getDB();
+    expect(() => createTask({ role: "user", memberId: d.members[0]!.id }, base)).toThrow(RuleError);
+  });
+});
+
+describe("flags (today = 13-Dec-2026)", () => {
+  const flag = (due: string | null) => mk({ due_date: due }).flag;
+  it("matches the spec", () => {
+    const t = todayPK();
+    expect(
+      updateTask(
+        admin,
+        mk({ due_date: t }).id,
+        { due_date: addDays(t, -1) },
+        { allowDueBeforeRaised: true },
+      ).flag,
+    ).toBe("Overdue");
+    expect(flag(t)).toBe("Due This Week");
+    expect(flag(addDays(t, 7))).toBe("Due This Week");
+    expect(flag(addDays(t, 8))).toBe("On Track");
+    expect(flag(null)).toBe("Set Due Date");
+  });
+  it("closed wins; days open never negative", () => {
+    const t = mk({ raised_date: addDays(todayPK(), 5) });
+    expect(t.days_open).toBe(0);
+    const done = updateTask(admin, mk().id, { status_id: statusByKey("completed").id });
+    expect(done.flag).toBe("Closed");
+  });
+});
+
+describe("status logic and history", () => {
+  it("records three field changes with old → new", () => {
+    const t = mk({ due_date: "2026-12-20" });
+    const d = getDB();
+    updateTask(admin, t.id, {
+      title: "New title",
+      assigned_to_id: d.members[1]!.id,
+      due_date: "2026-12-25",
+    });
+    const ev = feedFor(admin, t.id).filter((e) => e.event_type === "field_changed");
+    expect(ev.map((e) => e.field_name).sort()).toEqual(["Assigned To", "Due Date", "Title"]);
+    expect(ev.find((e) => e.field_name === "Title")).toMatchObject({
+      old_value: "Renew licence",
+      new_value: "New title",
+    });
+    expect(ev.find((e) => e.field_name === "Due Date")).toMatchObject({
+      old_value: "20-Dec-2026",
+      new_value: "25-Dec-2026",
+    });
+  });
+  it("keeps every progress update", () => {
+    const t = mk();
+    addProgress(admin, t.id, "First");
+    addProgress(admin, t.id, "Second");
+    const v = getTaskByCode(admin, t.task_code)!;
+    expect(v.latest_update).toBe("Second");
+    const notes = feedFor(admin, t.id)
+      .filter((e) => e.kind === "update")
+      .map((e) => e.note);
+    expect(notes).toEqual(expect.arrayContaining(["First", "Second"]));
+  });
+  it("closing sets closed_on, stops ageing, counts in last 30 days; reopen clears it", () => {
+    const t = mk({ raised_date: "2026-12-01" });
+    const closed = updateTask(admin, t.id, { status_id: statusByKey("completed").id });
+    expect(closed.closed_on).toBe("2026-12-13");
+    expect(closed.state).toBe("Closed");
+    setClock(() => new Date("2026-12-20T08:00:00Z"));
+    expect(getTaskByCode(admin, t.task_code)!.days_open).toBe(12);
+    expect(dashboard(admin, {}).kpis.closed30).toBe(1);
+    const re = reopenTask(admin, t.id);
+    expect(re.closed_on).toBeNull();
+    expect(re.state).toBe("Open");
+    expect(re.days_open).toBe(19);
+    const types = feedFor(admin, t.id).map((e) => e.event_type);
+    expect(types).toEqual(expect.arrayContaining(["closed", "reopened"]));
+    expect(feedFor(admin, t.id).find((e) => e.event_type === "reopened")!.old_value).toBe(
+      "13-Dec-2026",
+    );
+  });
+  it("requires an MJT job id and a cancel reason", () => {
+    const t = mk();
+    expect(() => updateTask(admin, t.id, { status_id: statusByKey("shifted_mjt").id })).toThrow(
+      /MJT Job ID/,
+    );
+    expect(
+      updateTask(admin, t.id, { status_id: statusByKey("shifted_mjt").id, mjt_job_id: "J-9" })
+        .state,
+    ).toBe("Closed");
+    const u = mk();
+    expect(() => updateTask(admin, u.id, { status_id: statusByKey("cancelled").id })).toThrow(
+      /reason/,
+    );
+    updateTask(
+      admin,
+      u.id,
+      { status_id: statusByKey("cancelled").id },
+      { reason: "No longer needed" },
+    );
+    expect(getTaskByCode(admin, u.task_code)!.latest_update).toContain("No longer needed");
+  });
+});
+
+describe("roles", () => {
+  it("a user sees only their own tasks and cannot reassign", () => {
+    const d = getDB();
+    const mine = mk({ assigned_to_id: d.members[0]!.id });
+    mk({ assigned_to_id: d.members[1]!.id });
+    const user: Scope = { role: "user", memberId: d.members[0]!.id };
+    expect(queryTasks(user, {}).total).toBe(1);
+    expect(() => updateTask(user, mine.id, { assigned_to_id: d.members[1]!.id })).toThrow();
+    expect(
+      updateTask(user, mine.id, { status_id: statusByKey("in_progress").id }).status_name,
+    ).toBe("In Progress");
+  });
+});
+
+describe("search", () => {
+  it("finds by code, title, MJT id and old S No", () => {
+    const t = mk({ title: "Zebra audit", mjt_job_id: "MJT-777", legacy_s_no: "S-42" });
+    for (const q of [t.task_code, "zebra", "MJT-777", "S-42"])
+      expect(queryTasks(admin, { q }).total).toBe(1);
+  });
+});
+
+describe("list ↔ dashboard parity", () => {
+  it("kpi counts equal the filtered list totals", () => {
+    const d = getDB();
+    mk({ due_date: "2026-12-14" });
+    mk({ assigned_to_id: d.members[1]!.id });
+    mk({ due_date: "2026-12-30" });
+    const k = dashboard(admin, {}).kpis;
+    expect(queryTasks(admin, { state: "open" }).total).toBe(k.open);
+    expect(queryTasks(admin, { state: "open", group: "Sir Munir" }).total).toBe(k.munir);
+    expect(queryTasks(admin, { state: "open", flag: "Set Due Date" }).total).toBe(k.noDue);
+  });
+});
+
+describe("import", () => {
+  function book() {
+    const ws = XLSX.utils.aoa_to_sheet([
+      [
+        "Task ID",
+        "Old S No",
+        "Task",
+        "Details/Action",
+        "Category",
+        "Company",
+        "Assigned To",
+        "Priority",
+        "Status",
+        "Latest Update",
+        "Raised Date",
+        "Due Date",
+        "Closed On",
+      ],
+      [
+        "T-010",
+        1,
+        "Pay rent",
+        "Pay office rent",
+        "Finance & Bills",
+        "Default Company",
+        "EHT",
+        "H",
+        "Done",
+        "Paid",
+        "05/11/2026",
+        "10/11/2026",
+        "",
+      ],
+      ["T-011", 2, "Fix wifi", "Router", "IT & Systems", "", "SM", "", "WIP", "", 46000, "", ""],
+      [
+        "",
+        3,
+        "No id row",
+        "Something",
+        "Reminders",
+        "",
+        "Ehtisham",
+        "Low",
+        "Pending",
+        "",
+        "01-Dec-26",
+        "",
+        "",
+      ],
+      ["T-010", 4, "Dup", "dup", "", "", "", "", "", "", "", "", ""],
+    ]);
+    const hs = XLSX.utils.aoa_to_sheet([
+      ["Task ID", "Update Date", "Update"],
+      ["T-010", "09/11/2026", "Cheque sent"],
+      ["T-999", "09/11/2026", "Orphan"],
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Tasks");
+    XLSX.utils.book_append_sheet(wb, hs, "Update History");
+    return parseWorkbook(
+      XLSX.write(wb, { type: "array", bookType: "xlsx" }) as ArrayBuffer,
+      "ops.xlsm",
+    );
+  }
+  function plan() {
+    const w = book();
+    const t = w.sheets[0]!;
+    const h = w.sheets[1]!;
+    const inp: PlanInput = {
+      taskRows: t.rows,
+      historyRows: h.rows,
+      map: autoMatch(t.headers, TASK_FIELDS) as PlanInput["map"],
+      hmap: autoMatch(h.headers, HISTORY_FIELDS) as PlanInput["hmap"],
+      values: { category: {}, company: {}, assignee: {}, priority: {}, status: {} },
+    };
+    return buildPlan(inp);
+  }
+  it("parses day-first dates and Excel serials", () => {
+    expect(parseFlexibleDate("05/11/2026")).toBe("2026-11-05");
+    expect(parseFlexibleDate("01-Dec-26")).toBe("2026-12-01");
+    expect(parseFlexibleDate(46000)).toBe("2025-12-09");
+  });
+  it("imports once, then creates no duplicates the second time", () => {
+    const p1 = plan();
+    expect(p1.duplicates).toHaveLength(1);
+    const s1 = commitImport(admin, p1, "ops.xlsm");
+    expect(s1.imported).toBe(3);
+    expect(s1.historyImported).toBe(1);
+    expect(s1.historyUnmatched).toBe(1);
+    expect(s1.totalRows).toBe(s1.imported + s1.duplicatesSkipped);
+    const t10 = getTaskByCode(admin, "T-010")!;
+    expect(t10.state).toBe("Closed");
+    expect(t10.closed_on).toBe("2026-11-05");
+    expect(t10.source).toBe("imported");
+    expect(t10.latest_update).toBe("Cheque sent"); // history row (09-Nov) is newer than the undated sheet update
+    const before = getDB().tasks.length;
+    const s2 = commitImport(admin, plan(), "ops.xlsm");
+    expect(s2.imported).toBe(0);
+    expect(getDB().tasks).toHaveLength(before);
+    expect(getDB().settings.next_task_number).toBeGreaterThan(before);
+    expect(mk().task_code).not.toBe("T-010");
+  });
+});

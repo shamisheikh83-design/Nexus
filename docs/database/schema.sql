@@ -1,0 +1,576 @@
+-- =====================================================================
+-- Executive Operations & Task Management — Postgres schema (Supabase)
+--
+-- Mirrors the rules implemented in src/lib/store.ts so the app's local
+-- data layer can be swapped for Supabase without changing the UI.
+--
+-- NOTE: This project is managed by Lovable. Do not drop this file into
+-- supabase/migrations/ by hand; ask Lovable to apply it (see
+-- docs/database/README.md).
+--
+-- Business timezone: Asia/Karachi. "Today" is always public.today_pk().
+-- =====================================================================
+
+create extension if not exists pg_trgm;
+
+create or replace function public.today_pk() returns date
+language sql stable as $$ select (now() at time zone 'Asia/Karachi')::date $$;
+
+-- ---------------------------------------------------------------------
+-- Lookup tables
+-- ---------------------------------------------------------------------
+create table public.companies (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  short_code text not null default '',
+  is_active boolean not null default true,
+  sort_order int not null default 0
+);
+create table public.categories (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  icon text not null default 'Briefcase',
+  color text not null default '#4388d6',
+  is_active boolean not null default true,
+  sort_order int not null default 0
+);
+create table public.priorities (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  rank int not null,                      -- 1 = highest
+  color text not null default '#8792a2',
+  is_active boolean not null default true
+);
+create table public.statuses (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  is_closed boolean not null,
+  color text not null default '#8792a2',
+  sort_order int not null default 0,
+  is_active boolean not null default true,
+  system_key text unique check (system_key in
+    ('not_started','in_progress','pending','waiting','on_hold','completed','shifted_mjt','cancelled'))
+);
+create table public.team_members (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null,
+  short_code text not null,
+  email text,
+  user_id uuid unique references auth.users(id) on delete set null,   -- null = assignable, cannot sign in
+  role text not null default 'user' check (role in ('admin','manager','user')),
+  responsibility_group text not null default 'Others' check (responsibility_group in ('Ehtisham','Sir Munir','Others')),
+  is_active boolean not null default true
+);
+create unique index team_members_name_uq on public.team_members (lower(full_name));
+
+create table public.app_settings (
+  id boolean primary key default true check (id),                      -- single row
+  default_company_id uuid references public.companies(id),
+  default_assignee_id uuid references public.team_members(id),
+  task_code_prefix text not null default 'T-',
+  next_task_number int not null default 1 check (next_task_number >= 1),
+  due_soon_days int not null default 7 check (due_soon_days >= 1),
+  stale_update_days int not null default 14 check (stale_update_days >= 1),
+  long_pending_days int not null default 60 check (long_pending_days >= 1),
+  dashboard_preferences jsonb not null default '{}'
+);
+
+-- System statuses can be renamed/recoloured but not deleted, and is_closed is locked.
+create or replace function public.guard_statuses() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'DELETE' then
+    if old.system_key is not null then raise exception 'System statuses cannot be deleted'; end if;
+    return old;
+  end if;
+  if tg_op = 'UPDATE' and old.system_key is not null then
+    if new.is_closed <> old.is_closed then raise exception 'System statuses cannot change between open and closed'; end if;
+    new.system_key := old.system_key;
+  end if;
+  return new;
+end $$;
+create trigger statuses_guard before update or delete on public.statuses
+  for each row execute function public.guard_statuses();
+
+-- ---------------------------------------------------------------------
+-- Current user helpers (SECURITY DEFINER so RLS policies can use them)
+-- ---------------------------------------------------------------------
+create or replace function public.my_member_id() returns uuid
+language sql stable security definer set search_path = public as
+$$ select id from public.team_members where user_id = auth.uid() and is_active $$;
+
+create or replace function public.my_role() returns text
+language sql stable security definer set search_path = public as
+$$ select role from public.team_members where user_id = auth.uid() and is_active $$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable as $$ select coalesce(public.my_role() = 'admin', false) $$;
+
+create or replace function public.is_manager_or_admin() returns boolean
+language sql stable as $$ select coalesce(public.my_role() in ('admin','manager'), false) $$;
+
+-- ---------------------------------------------------------------------
+-- Tasks
+-- ---------------------------------------------------------------------
+create table public.tasks (
+  id uuid primary key default gen_random_uuid(),
+  task_code text not null unique,
+  legacy_s_no text,
+  title text not null check (length(btrim(title)) > 0),
+  details text not null check (length(btrim(details)) > 0),
+  category_id uuid not null references public.categories(id),
+  company_id uuid not null references public.companies(id),
+  assigned_to_id uuid not null references public.team_members(id),
+  priority_id uuid not null references public.priorities(id),
+  status_id uuid not null references public.statuses(id),
+  raised_date date not null default public.today_pk(),
+  due_date date,
+  closed_on date,
+  latest_update text,
+  latest_update_at timestamptz,
+  latest_update_by uuid references public.team_members(id),
+  next_step text,
+  mjt_job_id text,
+  created_by uuid references public.team_members(id),
+  updated_by uuid references public.team_members(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  is_deleted boolean not null default false,
+  source text not null default 'app' check (source in ('app','imported')),
+  constraint closed_after_raised check (closed_on is null or closed_on >= raised_date)
+);
+create index tasks_status_idx on public.tasks (status_id);
+create index tasks_assignee_idx on public.tasks (assigned_to_id);
+create index tasks_category_idx on public.tasks (category_id);
+create index tasks_company_idx on public.tasks (company_id);
+create index tasks_due_idx on public.tasks (due_date);
+create index tasks_raised_idx on public.tasks (raised_date);
+create index tasks_closed_idx on public.tasks (closed_on);
+create index tasks_deleted_idx on public.tasks (is_deleted);
+create index tasks_search_idx on public.tasks using gin (
+  (coalesce(task_code,'') || ' ' || coalesce(title,'') || ' ' || coalesce(details,'') || ' ' ||
+   coalesce(latest_update,'') || ' ' || coalesce(mjt_job_id,'') || ' ' || coalesce(legacy_s_no,'')) gin_trgm_ops);
+
+create table public.task_updates (                       -- append-only progress notes
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks(id),
+  note text not null check (length(btrim(note)) > 0),
+  update_date timestamptz not null default now(),
+  created_by uuid references public.team_members(id),
+  source text not null default 'app' check (source in ('app','imported')),
+  created_at timestamptz not null default now()
+);
+create index task_updates_task_idx on public.task_updates (task_id, update_date desc);
+
+create table public.activity_log (                       -- append-only, written by triggers
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks(id),
+  task_code text not null,
+  task_title text not null,
+  event_type text not null check (event_type in
+    ('created','field_changed','status_changed','closed','reopened','progress_added','deleted','imported')),
+  field_name text, old_value text, new_value text,
+  description text not null,
+  occurred_at timestamptz not null default now(),
+  actor_id uuid references public.team_members(id),
+  source text not null default 'app' check (source in ('app','imported'))
+);
+create index activity_task_idx on public.activity_log (task_id, occurred_at desc);
+create index activity_time_idx on public.activity_log (occurred_at desc);
+
+create table public.audit_log (
+  id uuid primary key default gen_random_uuid(),
+  entity text not null, entity_id uuid, action text not null,
+  old_value jsonb, new_value jsonb,
+  actor_id uuid references public.team_members(id),
+  occurred_at timestamptz not null default now()
+);
+create table public.import_batches (
+  id uuid primary key default gen_random_uuid(),
+  file_name text not null,
+  imported_by uuid references public.team_members(id),
+  imported_at timestamptz not null default now(),
+  summary jsonb not null default '{}'
+);
+
+-- Append-only tables: no UPDATE / DELETE, ever.
+create or replace function public.forbid_change() returns trigger language plpgsql as $$
+begin raise exception '% is append-only', tg_table_name; end $$;
+create trigger task_updates_append_only before update or delete on public.task_updates for each row execute function public.forbid_change();
+create trigger activity_log_append_only before update or delete on public.activity_log for each row execute function public.forbid_change();
+create trigger audit_log_append_only before update or delete on public.audit_log for each row execute function public.forbid_change();
+
+-- ---------------------------------------------------------------------
+-- Task ID generation: row-locked counter, so concurrent saves never collide
+-- ---------------------------------------------------------------------
+create or replace function public.format_task_code(prefix text, n int) returns text
+language sql immutable as $$ select prefix || lpad(n::text, 3, '0') $$;
+
+create or replace function public.task_number(code text) returns int
+language sql immutable as $$ select coalesce(substring(code from '(\d+)\s*$')::int, 0) $$;
+
+-- Highest numeric suffix in use + keep the counter above it (used after imports too).
+create or replace function public.sync_next_task_number() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.app_settings s
+     set next_task_number = greatest(s.next_task_number, coalesce((select max(public.task_number(task_code)) from public.tasks), 0) + 1);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- BEFORE INSERT: code, defaults, validation
+-- ---------------------------------------------------------------------
+create or replace function public.tasks_before_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare s public.app_settings; n int; st public.statuses; me uuid := public.my_member_id();
+begin
+  if new.task_code is null or new.task_code = '' then
+    select * into s from public.app_settings for update;               -- row lock
+    n := greatest(s.next_task_number, coalesce((select max(public.task_number(task_code)) from public.tasks), 0) + 1);
+    new.task_code := public.format_task_code(s.task_code_prefix, n);
+    update public.app_settings set next_task_number = n + 1;
+  end if;
+  select * into st from public.statuses where id = new.status_id;
+  new.created_by := coalesce(new.created_by, me);
+  new.updated_by := coalesce(new.updated_by, me);
+  if new.due_date is not null and new.due_date < new.raised_date and not (new.source = 'imported' and public.is_admin()) then
+    raise exception 'Due date cannot be before the raised date';
+  end if;
+  if st.is_closed then
+    new.closed_on := coalesce(new.closed_on, public.today_pk());
+  else
+    new.closed_on := null;
+  end if;
+  if st.system_key = 'shifted_mjt' and coalesce(btrim(new.mjt_job_id),'') = '' then
+    raise exception 'MJT Job ID is required for Shifted to MJT';
+  end if;
+  return new;
+end $$;
+create trigger tasks_bi before insert on public.tasks for each row execute function public.tasks_before_insert();
+
+-- ---------------------------------------------------------------------
+-- BEFORE UPDATE: guards + status logic
+-- ---------------------------------------------------------------------
+create or replace function public.tasks_before_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare so public.statuses; sn public.statuses; me uuid := public.my_member_id(); r text := public.my_role();
+begin
+  if new.task_code <> old.task_code then raise exception 'Task ID cannot be changed'; end if;
+  if r is null and current_user not in ('postgres','service_role') then raise exception 'Not signed in'; end if;
+  if r = 'user' then
+    if new.assigned_to_id <> old.assigned_to_id then raise exception 'You cannot reassign tasks'; end if;
+    if new.is_deleted <> old.is_deleted then raise exception 'Only an admin can delete tasks'; end if;
+  elsif r = 'manager' and new.is_deleted <> old.is_deleted then
+    raise exception 'Only an admin can delete tasks';
+  end if;
+
+  select * into so from public.statuses where id = old.status_id;
+  select * into sn from public.statuses where id = new.status_id;
+  if new.status_id <> old.status_id then
+    if sn.system_key = 'shifted_mjt' and coalesce(btrim(new.mjt_job_id),'') = '' then
+      raise exception 'MJT Job ID is required for Shifted to MJT';
+    end if;
+    if not so.is_closed and sn.is_closed then
+      -- only an admin may supply a different (backdated) closed date
+      if new.closed_on is not null and new.closed_on <> public.today_pk() and not public.is_admin() then
+        raise exception 'Only an admin can backdate a closure';
+      end if;
+      new.closed_on := coalesce(new.closed_on, public.today_pk());
+    elsif so.is_closed and not sn.is_closed then
+      new.closed_on := null;                                       -- reopened: ageing resumes from raised_date
+    else
+      new.closed_on := old.closed_on;                              -- closed -> other closed keeps the date
+    end if;
+  else
+    new.closed_on := old.closed_on;
+  end if;
+  if new.due_date is distinct from old.due_date and new.due_date < new.raised_date
+     and not (public.is_admin() and new.source = 'imported') then
+    raise exception 'Due date cannot be before the raised date';
+  end if;
+  new.updated_at := now();
+  new.updated_by := coalesce(me, new.updated_by);
+  return new;
+end $$;
+create trigger tasks_bu before update on public.tasks for each row execute function public.tasks_before_update();
+
+-- ---------------------------------------------------------------------
+-- Activity logging
+-- ---------------------------------------------------------------------
+create or replace function public.log_val(field text, v text) returns text
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if v is null or v = '' then return '—'; end if;
+  return case field
+    when 'category_id' then (select name from public.categories where id = v::uuid)
+    when 'company_id' then (select name from public.companies where id = v::uuid)
+    when 'assigned_to_id' then (select full_name from public.team_members where id = v::uuid)
+    when 'priority_id' then (select name from public.priorities where id = v::uuid)
+    when 'status_id' then (select name from public.statuses where id = v::uuid)
+    when 'due_date' then to_char(v::date, 'DD-Mon-YYYY')
+    else v end;
+end $$;
+
+create or replace function public.log_event(t public.tasks, ev text, descr text, fld text, o text, n text, src text default 'app', at timestamptz default now())
+returns void language sql security definer set search_path = public as $$
+  insert into public.activity_log(task_id, task_code, task_title, event_type, field_name, old_value, new_value, description, occurred_at, actor_id, source)
+  values (t.id, t.task_code, t.title, ev, fld, o, n, descr, at, coalesce(public.my_member_id(), t.updated_by), src);
+$$;
+
+create or replace function public.tasks_after_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.source = 'imported' then
+    perform public.log_event(new, 'imported', 'Imported', null, null, null, 'imported');
+  else
+    perform public.log_event(new, 'created', 'Task created', null, null, null);
+  end if;
+  return null;
+end $$;
+create trigger tasks_ai after insert on public.tasks for each row execute function public.tasks_after_insert();
+
+create or replace function public.tasks_after_update() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare so public.statuses; sn public.statuses; o text; n text;
+  f text; lbl text;
+  fields text[] := array['title','details','category_id','company_id','assigned_to_id','priority_id','status_id','due_date','next_step','mjt_job_id'];
+  labels text[] := array['Title','Details','Category','Company','Assigned To','Priority','Status','Due Date','Next Step','MJT Job ID'];
+  i int; ov text; nv text;
+begin
+  if new.is_deleted and not old.is_deleted then
+    perform public.log_event(new, 'deleted', 'Task deleted', null, null, null);
+  end if;
+  for i in 1..array_length(fields, 1) loop
+    f := fields[i]; lbl := labels[i];
+    execute format('select ($1).%I::text, ($2).%I::text', f, f) into ov, nv using old, new;
+    if ov is distinct from nv then
+      o := public.log_val(f, ov); n := public.log_val(f, nv);
+      if f = 'status_id' then
+        select * into so from public.statuses where id = old.status_id;
+        select * into sn from public.statuses where id = new.status_id;
+        if not so.is_closed and sn.is_closed then
+          perform public.log_event(new, 'closed', 'Closed: ' || o || ' → ' || n, lbl, o, n);
+        elsif so.is_closed and not sn.is_closed then
+          perform public.log_event(new, 'reopened',
+            'Reopened: ' || o || ' → ' || n || ' (was closed on ' || to_char(old.closed_on, 'DD-Mon-YYYY') || ')',
+            lbl, to_char(old.closed_on, 'DD-Mon-YYYY'), n);
+        else
+          perform public.log_event(new, 'status_changed', 'Status: ' || o || ' → ' || n, lbl, o, n);
+        end if;
+      else
+        perform public.log_event(new, 'field_changed', lbl || ': ' || o || ' → ' || n, lbl, o, n);
+      end if;
+    end if;
+  end loop;
+  return null;
+end $$;
+create trigger tasks_au after update on public.tasks for each row execute function public.tasks_after_update();
+
+-- Progress notes: copy newest to the task and log it.
+create or replace function public.task_updates_after_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare t public.tasks;
+begin
+  select * into t from public.tasks where id = new.task_id;
+  update public.tasks
+     set latest_update = new.note, latest_update_at = new.update_date, latest_update_by = new.created_by
+   where id = new.task_id and (latest_update_at is null or new.update_date >= latest_update_at);
+  perform public.log_event(t, 'progress_added', new.note, null, null, null, new.source, new.update_date);
+  return null;
+end $$;
+create trigger task_updates_ai after insert on public.task_updates for each row execute function public.task_updates_after_insert();
+
+-- ---------------------------------------------------------------------
+-- Derived fields: tasks_v (never stored). Every screen and report reads this.
+-- ---------------------------------------------------------------------
+create or replace view public.tasks_v with (security_invoker = true) as
+select
+  t.*,
+  case when st.is_closed then 'Closed' else 'Open' end as state,
+  greatest(0, coalesce(t.closed_on, public.today_pk()) - t.raised_date) as days_open,
+  case
+    when st.is_closed then 'Closed'
+    when t.due_date is null then 'Set Due Date'
+    when t.due_date < public.today_pk() then 'Overdue'
+    when t.due_date <= public.today_pk() + s.due_soon_days then 'Due This Week'
+    else 'On Track'
+  end as flag,
+  case when st.is_closed then null
+       when greatest(0, public.today_pk() - t.raised_date) <= 7 then '0-7'
+       when greatest(0, public.today_pk() - t.raised_date) <= 30 then '8-30'
+       when greatest(0, public.today_pk() - t.raised_date) <= 60 then '31-60'
+       when greatest(0, public.today_pk() - t.raised_date) <= 90 then '61-90'
+       else '90+' end as ageing_band,
+  a.responsibility_group,
+  a.full_name as assignee_name, a.short_code as assignee_code,
+  c.name as category_name, co.name as company_name, p.name as priority_name, p.rank as priority_rank,
+  st.name as status_name, st.is_closed as status_closed, st.system_key as status_key,
+  (not st.is_closed and (coalesce(t.latest_update_at, t.created_at) at time zone 'Asia/Karachi')::date < public.today_pk() - s.stale_update_days) as is_stale,
+  (not st.is_closed and greatest(0, public.today_pk() - t.raised_date) > s.long_pending_days) as is_long_pending,
+  case
+    when st.is_closed then 5
+    when t.due_date < public.today_pk() then 1
+    when t.due_date is not null and t.due_date <= public.today_pk() + s.due_soon_days then 2
+    when p.rank = 1 then 3
+    else 4 end as sort_rank
+from public.tasks t
+join public.statuses st on st.id = t.status_id
+join public.categories c on c.id = t.category_id
+join public.companies co on co.id = t.company_id
+join public.team_members a on a.id = t.assigned_to_id
+join public.priorities p on p.id = t.priority_id
+cross join public.app_settings s
+where not t.is_deleted;
+-- Default list order: sort_rank, due_date asc nulls last, priority_rank, task_code.
+
+-- ---------------------------------------------------------------------
+-- Atomic status change (the app calls this; cancel needs a reason, MJT needs a job id)
+-- ---------------------------------------------------------------------
+create or replace function public.change_task_status(p_task uuid, p_status uuid, p_mjt text default null, p_reason text default null, p_closed_on date default null)
+returns public.tasks language plpgsql security invoker set search_path = public as $$
+declare st public.statuses; t public.tasks;
+begin
+  select * into st from public.statuses where id = p_status;
+  if st.system_key = 'cancelled' and coalesce(btrim(p_reason),'') = '' then raise exception 'A reason is required to cancel a task'; end if;
+  update public.tasks set status_id = p_status,
+         mjt_job_id = coalesce(nullif(btrim(p_mjt),''), mjt_job_id),
+         closed_on = case when st.is_closed then p_closed_on else null end
+   where id = p_task returning * into t;
+  if not found then raise exception 'Task not found'; end if;
+  if st.system_key = 'cancelled' then
+    insert into public.task_updates(task_id, note, created_by) values (p_task, 'Cancelled: ' || btrim(p_reason), public.my_member_id());
+  end if;
+  return t;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Dashboard aggregate (one call). p keys: company, assignee, category, priority, statuses[], date_field, from, to
+-- ---------------------------------------------------------------------
+create or replace function public.dashboard_data(p jsonb default '{}')
+returns jsonb language sql stable security invoker set search_path = public as $$
+  with prm as (
+    select coalesce(p->>'date_field', 'raised') as df,
+           nullif(p->>'from','')::date as d_from, nullif(p->>'to','')::date as d_to,
+           public.today_pk() as today
+  ),
+  d as (
+    select v.* from public.tasks_v v, prm
+     where (p->>'company'  is null or v.company_id  = (p->>'company')::uuid)
+       and (p->>'assignee' is null or v.assigned_to_id = (p->>'assignee')::uuid)
+       and (p->>'category' is null or v.category_id = (p->>'category')::uuid)
+       and (p->>'priority' is null or v.priority_id = (p->>'priority')::uuid)
+       and (p->'statuses' is null or jsonb_array_length(p->'statuses') = 0
+            or v.status_id::text in (select jsonb_array_elements_text(p->'statuses')))
+       and (prm.d_from is null or (case prm.df when 'due' then v.due_date when 'closed' then v.closed_on else v.raised_date end) >= prm.d_from)
+       and (prm.d_to   is null or (case prm.df when 'due' then v.due_date when 'closed' then v.closed_on else v.raised_date end) <= prm.d_to)
+  ),
+  att(key, label, task_code, title, assignee_code, figure, rn, cnt) as (
+    select k, k, task_code, title, assignee_code, figure, row_number() over (partition by k order by o), count(*) over (partition by k)
+      from (
+        select 'overdue' k, task_code, title, assignee_code, (public.today_pk() - due_date)::text figure, due_date::text o from d where flag = 'Overdue'
+        union all select 'dueSoon', task_code, title, assignee_code, flag, due_date::text from d where flag = 'Due This Week'
+        union all select 'highOpen', task_code, title, assignee_code, flag, task_code from d where state = 'Open' and priority_rank = 1
+        union all select 'noDue', task_code, title, assignee_code, days_open::text, lpad((100000 - days_open)::text, 6, '0') from d where flag = 'Set Due Date'
+        union all select 'stale', task_code, title, assignee_code, null, coalesce(latest_update_at, created_at)::text from d where is_stale
+        union all select 'longPending', task_code, title, assignee_code, days_open::text, lpad((100000 - days_open)::text, 6, '0') from d where is_long_pending
+      ) u(k, task_code, title, assignee_code, figure, o)
+  )
+  select jsonb_build_object(
+    'kpis', (select jsonb_build_object(
+      'open', count(*) filter (where state = 'Open'),
+      'ehtisham', count(*) filter (where state = 'Open' and responsibility_group = 'Ehtisham'),
+      'munir', count(*) filter (where state = 'Open' and responsibility_group = 'Sir Munir'),
+      'others', count(*) filter (where state = 'Open' and responsibility_group = 'Others'),
+      'overdue', count(*) filter (where flag = 'Overdue'),
+      'noDue', count(*) filter (where flag = 'Set Due Date'),
+      'closed30', count(*) filter (where state = 'Closed' and closed_on >= public.today_pk() - 30),
+      'closedAll', count(*) filter (where state = 'Closed')) from d),
+    'categories', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name,
+        'open', (select count(*) from d where d.category_id = c.id and d.state = 'Open'),
+        'closed', (select count(*) from d where d.category_id = c.id and d.state = 'Closed')) order by c.sort_order), '[]')
+      from public.categories c where c.is_active),
+    'ageing', (select coalesce(jsonb_agg(to_jsonb(a)), '[]') from (
+      select g.grp as "group",
+             count(*) filter (where d.ageing_band = '0-7')   as "0-7",   count(*) filter (where d.ageing_band = '8-30')  as "8-30",
+             count(*) filter (where d.ageing_band = '31-60') as "31-60", count(*) filter (where d.ageing_band = '61-90') as "61-90",
+             count(*) filter (where d.ageing_band = '90+')   as "90+",   count(d.id) as total
+        from (values ('Ehtisham'), ('Sir Munir'), ('Others')) g(grp)
+        left join d on d.state = 'Open' and d.responsibility_group = g.grp group by g.grp) a),
+    'attention', (select coalesce(jsonb_object_agg(k, jsonb_build_object('count', cnt, 'items', items)), '{}') from (
+      select key as k, max(cnt) as cnt,
+             jsonb_agg(jsonb_build_object('code', task_code, 'title', title, 'assignee', assignee_code, 'figure', figure) order by rn) filter (where rn <= 5) as items
+        from att group by key) x)
+  );
+$$;
+-- The remaining attention lists and the report_* aggregates are plain selects over tasks_v
+-- (group by category_id / company_id / assigned_to_id / priority_id / date_trunc('month', ...)).
+
+-- ---------------------------------------------------------------------
+-- Row Level Security
+-- ---------------------------------------------------------------------
+alter table public.companies enable row level security;
+alter table public.categories enable row level security;
+alter table public.priorities enable row level security;
+alter table public.statuses enable row level security;
+alter table public.team_members enable row level security;
+alter table public.app_settings enable row level security;
+alter table public.tasks enable row level security;
+alter table public.task_updates enable row level security;
+alter table public.activity_log enable row level security;
+alter table public.audit_log enable row level security;
+alter table public.import_batches enable row level security;
+
+-- Lookups: any signed-in user reads; only admins write.
+do $$ declare t text; begin
+  foreach t in array array['companies','categories','priorities','statuses','team_members','app_settings'] loop
+    execute format('create policy %I on public.%I for select to authenticated using (true)', t || '_read', t);
+    execute format('create policy %I on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())', t || '_admin', t);
+  end loop;
+end $$;
+
+create or replace function public.can_see_task(tid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.tasks t where t.id = tid and (
+    public.is_manager_or_admin() or t.assigned_to_id = public.my_member_id()))
+$$;
+
+create policy tasks_read on public.tasks for select to authenticated
+  using (public.is_admin() or (not is_deleted and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id())));
+create policy tasks_insert on public.tasks for insert to authenticated with check (public.is_manager_or_admin());
+create policy tasks_update on public.tasks for update to authenticated
+  using (public.is_manager_or_admin() or assigned_to_id = public.my_member_id())
+  with check (public.is_manager_or_admin() or assigned_to_id = public.my_member_id());
+-- no DELETE policy: tasks are soft-deleted (is_deleted) by admins only.
+
+create policy task_updates_read on public.task_updates for select to authenticated using (public.can_see_task(task_id));
+create policy task_updates_insert on public.task_updates for insert to authenticated
+  with check (public.can_see_task(task_id) and created_by = public.my_member_id());
+create policy activity_read on public.activity_log for select to authenticated using (public.can_see_task(task_id) or public.is_admin());
+create policy audit_admin on public.audit_log for select to authenticated using (public.is_admin());
+create policy audit_insert on public.audit_log for insert to authenticated with check (public.is_admin());
+create policy import_admin on public.import_batches for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------------
+-- Seed data
+-- ---------------------------------------------------------------------
+insert into public.priorities (name, rank, color) values ('High',1,'#d9534f'),('Medium',2,'#d99a35'),('Low',3,'#8792a2');
+insert into public.statuses (name, is_closed, color, sort_order, system_key) values
+  ('Not Started', false, '#8792a2', 1, 'not_started'), ('In Progress', false, '#4388d6', 2, 'in_progress'),
+  ('Pending', false, '#d99a35', 3, 'pending'), ('Waiting on Others', false, '#d99a35', 4, 'waiting'),
+  ('On Hold', false, '#8792a2', 5, 'on_hold'), ('Completed', true, '#26966f', 6, 'completed'),
+  ('Shifted to MJT', true, '#8792a2', 7, 'shifted_mjt'), ('Cancelled', true, '#8792a2', 8, 'cancelled');
+insert into public.categories (name, icon, color, sort_order) values
+  ('Admin & Ops','Briefcase','#4388d6',1), ('Branding & Marketing','Megaphone','#d99a35',2),
+  ('Sales & Reports','TrendingUp','#26966f',3), ('Finance & Bills','Wallet','#344b68',4),
+  ('IT & Systems','Monitor','#8792a2',5), ('HR & Team','Users','#4388d6',6), ('Reminders','Bell','#d9534f',7);
+insert into public.companies (name, short_code, sort_order) values ('Default Company','DEF',1);
+insert into public.team_members (full_name, short_code, role, responsibility_group) values
+  ('Ehtisham','EHT','admin','Ehtisham'), ('Sir Munir','SM','admin','Sir Munir');
+insert into public.app_settings (default_company_id, default_assignee_id)
+  select (select id from public.companies limit 1), (select id from public.team_members where short_code='EHT');
+
+-- First sign-in: link the auth user to the seeded/invited team member with the same email.
+create or replace function public.link_my_account() returns void
+language sql security definer set search_path = public as $$
+  update public.team_members m set user_id = auth.uid()
+   where m.user_id is null and lower(m.email) = lower((select email from auth.users where id = auth.uid()));
+$$;
