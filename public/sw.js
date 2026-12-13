@@ -5,7 +5,7 @@
  * - Icons / manifest: stale-while-revalidate.
  * - Everything else (server functions, the database, other origins): never touched, never cached.
  */
-const VERSION = "nexus-v1";
+const VERSION = "nexus-v2";
 const STATIC = `${VERSION}-static`;
 const ASSETS = `${VERSION}-assets`;
 const PRECACHE = [

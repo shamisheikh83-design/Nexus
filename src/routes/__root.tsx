@@ -93,7 +93,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           "Nexus: one place for tasks, follow-ups and pending matters across your team and management.",
       },
       { name: "application-name", content: "Nexus" },
-      { name: "theme-color", content: "#17243a" },
+      { name: "theme-color", content: "#5b1530" },
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "Nexus" },

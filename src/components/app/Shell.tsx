@@ -36,16 +36,14 @@ import { useLookups, useSession } from "@/lib/session";
 import { getDB } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
-import { Avatar, CategoryIcon, Combobox } from "./bits";
+import { Avatar, CategoryIcon, Combobox, NexusMark } from "./bits";
 
 const COLLAPSE_KEY = "ops.sidebar.collapsed";
 
 function Logo({ small }: { small?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-navy text-white">
-        <CheckSquare className="size-[18px]" strokeWidth={1.75} />
-      </span>
+      <NexusMark size={32} />
       {!small && <span className="text-[15px] font-semibold tracking-tight text-navy">Nexus</span>}
     </div>
   );

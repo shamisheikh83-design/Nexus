@@ -422,3 +422,45 @@ export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
     </span>
   );
 }
+
+/** The Nexus app icon (connected N), drawn inline so it matches the installed icon exactly. */
+export function NexusMark({ size = 32, className }: { size?: number; className?: string }) {
+  const id = "nx-mark-bg";
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 512 512"
+      role="img"
+      aria-label="Nexus"
+      className={cn("shrink-0", className)}
+    >
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#7A1F3D" />
+          <stop offset="1" stopColor="#4A0D26" />
+        </linearGradient>
+      </defs>
+      <rect width="512" height="512" rx="112" fill={`url(#${id})`} />
+      <path
+        d="M150 372V140l212 232V140"
+        fill="none"
+        stroke="#14B8A6"
+        strokeWidth="40"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {[
+        [150, 372],
+        [150, 140],
+        [362, 372],
+        [362, 140],
+      ].map(([x, y]) => (
+        <g key={`${x}-${y}`}>
+          <circle cx={x} cy={y} r="38" fill="#5EEAD4" />
+          <circle cx={x} cy={y} r="15" fill="#4A0D26" />
+        </g>
+      ))}
+    </svg>
+  );
+}
