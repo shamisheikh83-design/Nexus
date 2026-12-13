@@ -13,7 +13,7 @@ import { useFeed } from "@/lib/hooks";
 import { useLookups } from "@/lib/session";
 
 export const Route = createFileRoute("/activity")({
-  head: () => ({ meta: [{ title: "Activity History — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "Activity History — Nexus" }] }),
   component: Activity,
 });
 const TYPES = [
@@ -77,7 +77,7 @@ function Activity() {
     );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Activity");
-    XLSX.writeFile(wb, "activity-history.xlsx");
+    XLSX.writeFile(wb, "nexus-activity-history.xlsx");
   };
   return (
     <>

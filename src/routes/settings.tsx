@@ -33,7 +33,7 @@ import { uid } from "@/lib/store";
 import type { Group, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/settings")({
-  head: () => ({ meta: [{ title: "Settings — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "Settings — Nexus" }] }),
   component: SettingsPage,
 });
 

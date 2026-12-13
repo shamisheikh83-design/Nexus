@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ActionsProvider } from "@/components/app/actions";
 import { AppShell } from "@/components/app/Shell";
 import { Toaster } from "@/components/ui/sonner";
+import { registerServiceWorker } from "@/lib/pwa";
 import { SessionProvider } from "@/lib/session";
 
 function NotFoundComponent() {
@@ -84,15 +85,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Executive Ops — Task Management" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      { title: "Nexus — Tasks for teams and management" },
       {
         name: "description",
         content:
-          "Executive operations and task management: assignments, follow-ups and pending matters in one place.",
+          "Nexus: one place for tasks, follow-ups and pending matters across your team and management.",
       },
-      { property: "og:title", content: "Executive Ops — Task Management" },
-      { property: "og:description", content: "Executive operations and task management." },
+      { name: "application-name", content: "Nexus" },
+      { name: "theme-color", content: "#17243a" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Nexus" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      { name: "format-detection", content: "telephone=no" },
+      { property: "og:title", content: "Nexus — Tasks for teams and management" },
+      {
+        property: "og:description",
+        content:
+          "Nexus: one place for tasks, follow-ups and pending matters across your team and management.",
+      },
       { property: "og:type", content: "website" },
     ],
     links: [
@@ -100,7 +112,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/icon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/icons/favicon-32.png", type: "image/png", sizes: "32x32" },
+      { rel: "icon", href: "/favicon.ico", sizes: "any" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png", sizes: "180x180" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -131,6 +147,9 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

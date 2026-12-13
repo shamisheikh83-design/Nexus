@@ -17,7 +17,7 @@ import type { TaskView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/my-tasks")({
-  head: () => ({ meta: [{ title: "My Tasks — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "My Tasks — Nexus" }] }),
   component: MyTasks,
 });
 

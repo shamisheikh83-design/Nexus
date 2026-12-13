@@ -19,7 +19,7 @@ import { addDays } from "@/lib/dates";
 
 export const Route = createFileRoute("/")({
   validateSearch: (s: Record<string, unknown>) => parseDashSearch(s),
-  head: () => ({ meta: [{ title: "Dashboard — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "Dashboard — Nexus" }] }),
   component: Dashboard,
 });
 

@@ -28,7 +28,7 @@ import { useLookups } from "@/lib/session";
 import { BANDS } from "@/lib/types";
 
 export const Route = createFileRoute("/reports")({
-  head: () => ({ meta: [{ title: "Reports — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "Reports — Nexus" }] }),
   component: Reports,
 });
 
@@ -306,7 +306,7 @@ function Reports() {
     exportReportsXlsx(
       [...tables.slice(0, 5), ageingTable, ...tables.slice(5)],
       filterLines,
-      "reports.xlsx",
+      "nexus-reports.xlsx",
     );
     toast.success("Excel report downloaded");
   };
@@ -318,7 +318,7 @@ function Reports() {
         table: t,
         chart: await chartPng(refs.current[t.id === "r6m" ? "r6" : t.id] ?? null),
       });
-    exportReportsPdf(items, filterLines, "reports.pdf");
+    exportReportsPdf(items, filterLines, "nexus-reports.pdf");
     toast.success("PDF report downloaded");
   };
   const ref = (id: string) => (el: HTMLDivElement | null) => {

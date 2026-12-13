@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
   Bell,
+  Download,
   CalendarDays,
   CheckSquare,
   ChevronDown,
@@ -30,6 +31,7 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCategoryCounts, useMyOverdue } from "@/lib/hooks";
+import { useInstall } from "@/lib/pwa";
 import { useLookups, useSession } from "@/lib/session";
 import { getDB } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -44,9 +46,7 @@ function Logo({ small }: { small?: boolean }) {
       <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-navy text-white">
         <CheckSquare className="size-[18px]" strokeWidth={1.75} />
       </span>
-      {!small && (
-        <span className="text-[15px] font-semibold tracking-tight text-navy">Executive Ops</span>
-      )}
+      {!small && <span className="text-[15px] font-semibold tracking-tight text-navy">Nexus</span>}
     </div>
   );
 }
@@ -277,6 +277,7 @@ function Sidebar({
   const loc = useLocation();
   const [catsOpen, setCatsOpen] = useState(true);
   const canCreate = scope?.role !== "user";
+  const { canInstall, install } = useInstall();
   return (
     <aside
       className={cn(
@@ -393,6 +394,27 @@ function Sidebar({
           <NavItem to="/settings" icon={SettingsIcon} label="Settings" collapsed={collapsed} />
         )}
       </nav>
+      {canInstall && (
+        <div className={cn("px-3 pb-2", collapsed && "px-2")}>
+          {collapsed ? (
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Install Nexus"
+              title="Install Nexus"
+              onClick={() => void install()}
+              className="w-full"
+            >
+              <Download />
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => void install()} className="w-full">
+              <Download />
+              Install Nexus
+            </Button>
+          )}
+        </div>
+      )}
       <div className={cn("flex items-center gap-2.5 border-t p-3", collapsed && "flex-col")}>
         {member && <Avatar name={member.full_name} size={32} />}
         {!collapsed && member && (
@@ -424,6 +446,7 @@ function MobileBar() {
   const lk = useLookups();
   const [more, setMore] = useState(false);
   const canCreate = scope?.role !== "user";
+  const { canInstall, install, iosHint } = useInstall();
   const tab = (to: string, Icon: typeof Bell, label: string, exact = false) => {
     const active = exact ? loc.pathname === to : loc.pathname.startsWith(to);
     return (
@@ -528,6 +551,25 @@ function MobileBar() {
               <Zap className="size-5 text-slate" strokeWidth={1.75} />
               Quick Add
             </button>
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMore(false);
+                  void install();
+                }}
+                className="flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-left text-[14px] hover:bg-light-grey"
+              >
+                <Download className="size-5 text-slate" strokeWidth={1.75} />
+                Install Nexus
+              </button>
+            )}
+            {iosHint && (
+              <p className="px-1 py-2 text-[13px] text-slate">
+                To install Nexus on this iPhone or iPad, tap Share, then &ldquo;Add to Home
+                Screen&rdquo;.
+              </p>
+            )}
             <button
               type="button"
               onClick={signOut}

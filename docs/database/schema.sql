@@ -1,5 +1,5 @@
 -- =====================================================================
--- Executive Operations & Task Management — Postgres schema (Supabase)
+-- Nexus — executive operations & task management — Postgres schema (Supabase)
 --
 -- Mirrors the rules implemented in src/lib/store.ts so the app's local
 -- data layer can be swapped for Supabase without changing the UI.

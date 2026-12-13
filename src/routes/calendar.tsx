@@ -23,7 +23,7 @@ import type { TaskView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/calendar")({
-  head: () => ({ meta: [{ title: "Calendar — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "Calendar — Nexus" }] }),
   component: CalendarPage,
 });
 

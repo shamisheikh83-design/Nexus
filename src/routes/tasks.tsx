@@ -5,7 +5,7 @@ import { parseListSearch } from "@/lib/filters";
 
 export const Route = createFileRoute("/tasks")({
   validateSearch: (s: Record<string, unknown>) => parseListSearch(s),
-  head: () => ({ meta: [{ title: "All Tasks — Executive Ops" }] }),
+  head: () => ({ meta: [{ title: "All Tasks — Nexus" }] }),
   component: AllTasks,
 });
 

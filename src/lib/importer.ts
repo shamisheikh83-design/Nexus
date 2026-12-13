@@ -777,6 +777,6 @@ export function listToXlsx(name: string, rows: Record<string, unknown>[]) {
     XLSX.utils.json_to_sheet(rows.length ? rows : [{ Note: "No rows" }]),
     name.slice(0, 31),
   );
-  XLSX.writeFile(wb, `${name.replace(/[^\w-]+/g, "_")}.xlsx`);
+  XLSX.writeFile(wb, `nexus-${name.replace(/[^\w-]+/g, "_")}.xlsx`);
 }
 void dateInPK;

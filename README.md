@@ -1,10 +1,10 @@
-# Team Task Tracker
+# Nexus
 
 make an app for task tracker for my daily tasks between my team and management
 
 This project was built with [Lovable](https://lovable.dev).
 
-## Executive Operations & Task Management
+## About Nexus
 
 A focused task system for executive operations: one master task table, a dashboard, category pages, My Tasks,
 activity history, calendar, reports (Excel and PDF export), settings and an Excel import wizard.
@@ -12,6 +12,10 @@ activity history, calendar, reports (Excel and PDF export), settings and an Exce
 - **Data layer:** uses Supabase automatically once the schema in [`docs/database`](docs/database/README.md) is applied;
   until then it runs on browser-only storage. Read that file before relying on it for shared use.
 - **Sign-in:** email and password with Supabase (roles: admin, manager, user); a profile picker in local mode.
+- **Installable app (PWA):** Nexus has a web app manifest, icons (including a maskable one), a service worker and an
+  offline page. On the published site, use the browser's Install option, or "Install Nexus" in the sidebar / More menu
+  (on iPhone: Share, then Add to Home Screen). The service worker only registers in production and not inside the
+  Lovable editor preview. Data always needs a connection; only the app shell and the offline page are cached.
 - **Tests:** `npm test` covers flags, task codes, status logic, history, roles, search and the import.
 
 ## Build with Lovable
