@@ -653,3 +653,26 @@ language sql security definer set search_path = public as $$
   update public.team_members m set user_id = auth.uid()
    where m.user_id is null and lower(m.email) = lower((select email from auth.users where id = auth.uid()));
 $$;
+
+-- ---------------------------------------------------------------------
+-- Function privileges. Supabase makes functions callable by everyone by default.
+-- Signed-out callers get nothing; internal helpers and trigger functions are database-only.
+-- ---------------------------------------------------------------------
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as sig, p.proname
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+  loop
+    execute format('revoke execute on function %s from public, anon', r.sig);
+    if r.proname in ('log_event','log_val','guard_statuses','forbid_change','tasks_before_insert','tasks_before_update',
+                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings') then
+      execute format('revoke execute on function %s from authenticated', r.sig);
+    else
+      execute format('grant execute on function %s to authenticated', r.sig);
+    end if;
+  end loop;
+end $$;

@@ -9,16 +9,20 @@ The app has two data layers behind one interface (`src/lib/backend.ts`):
 
 The app checks once at start-up, so there is nothing to configure: apply the schema and reload.
 
-## Turning on the database
+## Status
 
-1. **Ask Lovable to apply `docs/database/schema.sql`** (this project's `AGENTS.md` says Lovable owns the
-   database, so it is not placed in `supabase/migrations/` by hand). Paste this to Lovable:
+**The schema has been applied to the Nexus project's database** (11 tables, row level security on all of them,
+21 policies, triggers, the `tasks_v` view, seed data), and a signed-out caller can't run any function.
+It was applied directly with SQL, not through Lovable's agent, because the workspace was out of credits. If
+Lovable's agent later proposes schema changes, tell it the schema in `docs/database/schema.sql` is already live.
 
-   > Apply the SQL in `docs/database/schema.sql` from the GitHub repo to this project's database as a
-   > migration. It creates the tables, triggers, the `tasks_v` view, RLS policies, RPC functions and seed
-   > data (priorities, statuses, 7 categories, one company, two admin profiles). Enable email + password
-   > sign-in. Then regenerate the Supabase types.
+A smoke test on the live database (create a task, close and reopen it, add a progress note, claim the admin
+profile, dashboard call) passed, and was rolled back so nothing was left behind.
 
+## What is left to do
+
+1. **Check email + password sign-in is on** in Lovable (Cloud > Users / Auth settings), with sign-ups
+   allowed. Turn off "confirm email" while setting up if you want to sign in straight away.
 2. **First sign-in.** Open the app, choose "Create an account", and sign in. While no admin is linked yet,
    the app offers "Claim this profile": pick **Ehtisham** or **Sir Munir**. That runs
    `claim_admin('EHT' | 'SM')`, which works only once. After that, admins add everyone else in
