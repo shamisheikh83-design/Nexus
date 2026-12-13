@@ -296,6 +296,9 @@ export interface Prefs {
   density: "comfortable" | "compact";
   lastCategory?: string;
   recentAssignees: string[];
+  /** Dashboard card order/sizes and style (per user, saved on this device) */
+  dashLayout?: { order?: string[]; sizes?: Record<string, { w: number; h: number | null }> };
+  dashStyle?: string;
 }
 export const ALL_COLUMNS = [
   "code",

@@ -9,10 +9,13 @@ import { useActions } from "./actions";
 export function PageHeader({
   title,
   actions,
+  endActions,
   defaults,
 }: {
   title: string;
   actions?: ReactNode;
+  /** rendered last, at the far right of the header */
+  endActions?: ReactNode;
   defaults?: { categoryId?: string; lockCategory?: boolean };
 }) {
   const act = useActions();
@@ -58,6 +61,7 @@ export function PageHeader({
           </Button>
         </>
       )}
+      {endActions}
     </header>
   );
 }

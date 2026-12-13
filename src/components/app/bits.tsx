@@ -414,8 +414,8 @@ export const initials = (name: string) =>
 export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full bg-soft-blue text-[11px] font-semibold text-navy"
-      style={{ width: size, height: size }}
+      className="inline-flex shrink-0 items-center justify-center rounded-full bg-soft-blue text-[11px] font-semibold"
+      style={{ width: size, height: size, color: "#17243a" }}
       aria-hidden
     >
       {initials(name)}

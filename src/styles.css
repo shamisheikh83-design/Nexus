@@ -173,3 +173,155 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* ------------------------------------------------------------------------------------------
+ * Dashboard cards: a 24-column grid (12 on tablet/phone), and ten switchable card styles.
+ * Every card sets --accent (its own colour) and --span-* (its width in columns).
+ * ------------------------------------------------------------------------------------------ */
+.dash-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  padding: 0;
+  border-radius: 14px;
+}
+.dash-card {
+  --accent: #4388d6;
+  --cs-fg: #17243a;
+  --cs-muted: #344b68;
+  position: relative;
+  min-width: 0;
+  grid-column: span var(--span-sm, 12);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e2e7ee;
+  box-shadow: 0 1px 2px rgba(23, 36, 58, 0.06);
+  color: var(--cs-fg);
+  transition:
+    box-shadow 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.dash-card-body {
+  height: 100%;
+  border-radius: inherit;
+}
+@media (min-width: 640px) {
+  .dash-card {
+    grid-column: span var(--span-md, 12);
+  }
+}
+@media (min-width: 1024px) {
+  .dash-grid {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+  }
+  .dash-card {
+    grid-column: span var(--span-lg, 24);
+  }
+}
+.dash-card[data-fixed-height="true"] > .dash-card-body {
+  overflow: auto;
+}
+.dash-edit .dash-card {
+  outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+  user-select: none;
+}
+.dash-card[data-dragging="true"] {
+  z-index: 30;
+  box-shadow: 0 18px 40px rgba(23, 36, 58, 0.28);
+  opacity: 0.96;
+}
+
+/* 1 classic is the base look above */
+/* 2 flat */
+[data-card-style="flat"] .dash-card {
+  background: #eef1f5;
+  border-color: transparent;
+  box-shadow: none;
+}
+/* 3 outline */
+[data-card-style="outline"] .dash-card {
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 60%, #ffffff);
+  box-shadow: none;
+}
+/* 4 elevated */
+[data-card-style="elevated"] .dash-card {
+  border-color: transparent;
+  border-radius: 14px;
+  box-shadow:
+    0 10px 24px -6px rgba(23, 36, 58, 0.18),
+    0 2px 6px rgba(23, 36, 58, 0.06);
+}
+/* 5 accent top */
+[data-card-style="top"] .dash-card {
+  border-color: #e2e7ee;
+  border-top: 4px solid var(--accent);
+  border-radius: 8px;
+}
+/* 6 accent bar */
+[data-card-style="bar"] .dash-card {
+  border-color: #e2e7ee;
+  border-left: 5px solid var(--accent);
+  border-radius: 8px;
+}
+/* 7 soft tint */
+[data-card-style="tint"] .dash-card {
+  background: color-mix(in srgb, var(--accent) 11%, #ffffff);
+  border-color: color-mix(in srgb, var(--accent) 28%, #ffffff);
+  box-shadow: none;
+}
+/* 8 glass */
+[data-card-style="glass"].dash-grid {
+  padding: 14px;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(94, 234, 212, 0.55), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(67, 136, 214, 0.45), transparent 44%),
+    radial-gradient(circle at 60% 92%, rgba(217, 83, 79, 0.25), transparent 46%), #e9f0f8;
+}
+[data-card-style="glass"] .dash-card {
+  background: rgba(255, 255, 255, 0.55);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  border-color: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 8px 24px rgba(23, 36, 58, 0.1);
+}
+/* 9 navy (dark) */
+[data-card-style="navy"] .dash-card {
+  --cs-fg: #ffffff;
+  --cs-muted: #b9c6da;
+  background: #17243a;
+  border-color: #17243a;
+  box-shadow: 0 4px 14px rgba(23, 36, 58, 0.25);
+}
+[data-card-style="navy"] .dash-card .text-navy,
+[data-card-style="navy"] .dash-card .section-title {
+  color: #ffffff;
+}
+[data-card-style="navy"] .dash-card .text-slate,
+[data-card-style="navy"] .dash-card .meta,
+[data-card-style="navy"] .dash-card .text-muted-foreground {
+  color: var(--cs-muted);
+}
+[data-card-style="navy"] .dash-card .text-st-blue {
+  color: #8ec1f5;
+}
+[data-card-style="navy"] .dash-card *,
+[data-card-style="navy"] .dash-card ::before {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+[data-card-style="navy"] .dash-card .hover\:bg-light-grey\/60:hover,
+[data-card-style="navy"] .dash-card a:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+[data-card-style="navy"] .dash-card .bg-light-grey {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+/* 10 gradient */
+[data-card-style="gradient"] .dash-card {
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 24%, #ffffff) 0%, #ffffff 62%);
+  border-color: color-mix(in srgb, var(--accent) 22%, #ffffff);
+  box-shadow: 0 2px 8px rgba(23, 36, 58, 0.06);
+}
