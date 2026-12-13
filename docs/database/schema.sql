@@ -385,6 +385,7 @@ create trigger task_updates_ai after insert on public.task_updates for each row 
 create or replace view public.tasks_v with (security_invoker = true) as
 select
   t.*,
+  public.task_number(t.task_code) as task_no,
   case when st.is_closed then 'Closed' else 'Open' end as state,
   greatest(0, coalesce(t.closed_on, public.today_pk()) - t.raised_date) as days_open,
   case
@@ -503,6 +504,84 @@ returns jsonb language sql stable security invoker set search_path = public as $
 $$;
 -- The remaining attention lists and the report_* aggregates are plain selects over tasks_v
 -- (group by category_id / company_id / assigned_to_id / priority_id / date_trunc('month', ...)).
+
+
+-- ---------------------------------------------------------------------
+-- Settings guard: the next task number can only go up, and never to a number already used
+-- ---------------------------------------------------------------------
+create or replace function public.guard_app_settings() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare mx int;
+begin
+  select coalesce(max(public.task_number(task_code)), 0) into mx from public.tasks;
+  if new.next_task_number < old.next_task_number then raise exception 'Next task number can only go up'; end if;
+  if new.next_task_number < mx + 1 then raise exception 'Next task number cannot be lower than %', mx + 1; end if;
+  return new;
+end $$;
+create trigger app_settings_guard before update on public.app_settings for each row execute function public.guard_app_settings();
+
+create or replace function public.max_task_number() returns int
+language sql stable security definer set search_path = public as
+$$ select coalesce(max(public.task_number(task_code)), 0) from public.tasks $$;
+
+-- ---------------------------------------------------------------------
+-- Excel import: one all-or-nothing transaction. p = {file_name, tasks[], history[], summary}
+--   tasks[]:   {task_code?, legacy_s_no, title, details, *_id, raised_date, due_date, closed_on, next_step, mjt_job_id, updates[{date,note}]}
+--   history[]: {code, date, note}  (linked by Task ID; duplicates are skipped, so re-running adds nothing)
+-- ---------------------------------------------------------------------
+create or replace function public.import_batch(p jsonb) returns jsonb
+language plpgsql security invoker set search_path = public as $$
+declare t jsonb; u jsonb; h jsonb; tid uuid; n_tasks int := 0; n_hist int := 0; me uuid := public.my_member_id();
+begin
+  if not public.is_admin() then raise exception 'Only an admin can import data'; end if;
+  for t in select * from jsonb_array_elements(coalesce(p->'tasks', '[]')) loop
+    insert into public.tasks (task_code, legacy_s_no, title, details, category_id, company_id, assigned_to_id, priority_id, status_id,
+                              raised_date, due_date, closed_on, next_step, mjt_job_id, source, created_at, created_by, updated_by)
+    values (nullif(t->>'task_code', ''), nullif(t->>'legacy_s_no', ''), t->>'title', t->>'details',
+            (t->>'category_id')::uuid, (t->>'company_id')::uuid, (t->>'assigned_to_id')::uuid, (t->>'priority_id')::uuid, (t->>'status_id')::uuid,
+            (t->>'raised_date')::date, nullif(t->>'due_date', '')::date, nullif(t->>'closed_on', '')::date,
+            nullif(t->>'next_step', ''), nullif(t->>'mjt_job_id', ''), 'imported',
+            ((t->>'raised_date')::date + time '07:00') at time zone 'UTC', me, me)
+    returning id into tid;
+    n_tasks := n_tasks + 1;
+    for u in select * from jsonb_array_elements(coalesce(t->'updates', '[]')) loop
+      insert into public.task_updates (task_id, note, update_date, created_by, source)
+      values (tid, u->>'note', ((u->>'date')::date + time '07:00') at time zone 'UTC', me, 'imported');
+    end loop;
+  end loop;
+  for h in select * from jsonb_array_elements(coalesce(p->'history', '[]')) loop
+    select id into tid from public.tasks where lower(task_code) = lower(h->>'code');
+    if tid is not null and not exists (
+      select 1 from public.task_updates x
+       where x.task_id = tid and x.note = h->>'note' and (x.update_date at time zone 'UTC')::date = (h->>'date')::date) then
+      insert into public.task_updates (task_id, note, update_date, created_by, source)
+      values (tid, h->>'note', ((h->>'date')::date + time '07:00') at time zone 'UTC', me, 'imported');
+      n_hist := n_hist + 1;
+    end if;
+  end loop;
+  perform public.sync_next_task_number();
+  insert into public.import_batches (file_name, imported_by, summary) values (p->>'file_name', me, coalesce(p->'summary', '{}'));
+  insert into public.audit_log (entity, action, new_value, actor_id)
+    values ('import', 'import', jsonb_build_object('file', p->>'file_name', 'tasks', n_tasks, 'history', n_hist), me);
+  return jsonb_build_object('imported', n_tasks, 'history', n_hist);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- First-run bootstrap: while NO active admin can sign in yet, the first signed-in user may claim
+-- one of the seeded admin profiles (EHT / SM). After that this function refuses.
+-- ---------------------------------------------------------------------
+create or replace function public.claim_admin(p_short_code text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first'; end if;
+  if exists (select 1 from public.team_members where role = 'admin' and is_active and user_id is not null) then
+    raise exception 'An admin is already set up. Ask them to link your account.';
+  end if;
+  update public.team_members set user_id = auth.uid(),
+         email = coalesce(email, (select email from auth.users where id = auth.uid()))
+   where upper(short_code) = upper(p_short_code) and role = 'admin' and user_id is null;
+  if not found then raise exception 'No unlinked admin profile with code %', p_short_code; end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- Row Level Security

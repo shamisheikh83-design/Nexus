@@ -10,7 +10,7 @@ import {
   parseWorkbook,
   type PlanInput,
 } from "./importer";
-import { dashboard } from "./queries";
+import { dashboard, localCtx } from "./queries";
 import {
   addProgress,
   createTask,
@@ -55,7 +55,7 @@ describe("task creation", () => {
     expect(a.raised_date).toBe("2026-12-13");
     expect(a.flag).toBe("Set Due Date");
     expect(a.days_open).toBe(0);
-    expect(dashboard(admin, {}).kpis.open).toBe(2);
+    expect(dashboard(localCtx(admin), {}).kpis.open).toBe(2);
   });
   it("is idempotent for a double submit", () => {
     mk({});
@@ -139,7 +139,7 @@ describe("status logic and history", () => {
     expect(closed.state).toBe("Closed");
     setClock(() => new Date("2026-12-20T08:00:00Z"));
     expect(getTaskByCode(admin, t.task_code)!.days_open).toBe(12);
-    expect(dashboard(admin, {}).kpis.closed30).toBe(1);
+    expect(dashboard(localCtx(admin), {}).kpis.closed30).toBe(1);
     const re = reopenTask(admin, t.id);
     expect(re.closed_on).toBeNull();
     expect(re.state).toBe("Open");
@@ -201,7 +201,7 @@ describe("list ↔ dashboard parity", () => {
     mk({ due_date: "2026-12-14" });
     mk({ assigned_to_id: d.members[1]!.id });
     mk({ due_date: "2026-12-30" });
-    const k = dashboard(admin, {}).kpis;
+    const k = dashboard(localCtx(admin), {}).kpis;
     expect(queryTasks(admin, { state: "open" }).total).toBe(k.open);
     expect(queryTasks(admin, { state: "open", group: "Sir Munir" }).total).toBe(k.munir);
     expect(queryTasks(admin, { state: "open", flag: "Set Due Date" }).total).toBe(k.noDue);

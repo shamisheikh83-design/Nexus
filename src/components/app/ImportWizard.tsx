@@ -12,7 +12,6 @@ import {
   autoMapValue,
   autoMatch,
   buildPlan,
-  commitImport,
   distinctValues,
   guessSheets,
   listToXlsx,
@@ -24,6 +23,7 @@ import {
   type Workbook,
 } from "@/lib/importer";
 import { useLookups, useSession } from "@/lib/session";
+import type { DB } from "@/lib/store";
 import type { ImportSummary } from "@/lib/types";
 import { Combobox } from "./bits";
 
@@ -36,8 +36,9 @@ const KINDS: { kind: LookupKind; field: TaskFieldKey; label: string }[] = [
 ];
 
 export function ImportWizard() {
-  const { scope } = useSession();
+  const { scope, backend } = useSession();
   const lk = useLookups();
+  const [ctxDb, setCtxDb] = useState<DB | null>(null);
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [wb, setWb] = useState<Workbook | null>(null);
@@ -63,7 +64,8 @@ export function ImportWizard() {
     if (!f) return;
     setBusy(true);
     try {
-      const w = await readWorkbook(f);
+      const [w, dbCtx] = await Promise.all([readWorkbook(f), backend.importContext()]);
+      setCtxDb(dbCtx);
       const g = guessSheets(w);
       setWb(w);
       setTaskSheet(g.task);
@@ -106,7 +108,10 @@ export function ImportWizard() {
     const next = { ...values };
     for (const k of KINDS) {
       next[k.kind] = Object.fromEntries(
-        distinct[k.kind].map((raw) => [raw, values[k.kind][raw] ?? autoMapValue(k.kind, raw)]),
+        distinct[k.kind].map((raw) => [
+          raw,
+          values[k.kind][raw] ?? autoMapValue(k.kind, raw, ctxDb ?? undefined),
+        ]),
       );
     }
     setValues(next);
@@ -114,28 +119,34 @@ export function ImportWizard() {
   };
   const plan = useMemo(
     () =>
-      step >= 4 && ts
-        ? buildPlan({
-            taskRows: ts.rows,
-            historyRows: hs?.rows ?? [],
-            map,
-            hmap: hs ? hmap : ({ task_code: "", update_date: "", note: "" } as never),
-            values,
-          })
+      step >= 4 && ts && ctxDb
+        ? buildPlan(
+            {
+              taskRows: ts.rows,
+              historyRows: hs?.rows ?? [],
+              map,
+              hmap: hs ? hmap : ({ task_code: "", update_date: "", note: "" } as never),
+              values,
+            },
+            ctxDb,
+          )
         : null,
-    [step, ts, hs, map, hmap, values],
+    [step, ts, hs, map, hmap, values, ctxDb],
   );
 
-  const commit = () => {
+  const commit = async () => {
     if (!plan || !scope || !wb) return;
+    setBusy(true);
     try {
-      const s = commitImport(scope, plan, wb.fileName);
+      const s = await backend.importCommit(scope, plan, wb.fileName);
       invalidateData(qc);
       setSummary(s);
       setStep(5);
       toast.success(`Imported ${s.imported} task${s.imported === 1 ? "" : "s"}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Import failed — nothing was changed.");
+    } finally {
+      setBusy(false);
     }
   };
   const reset = () => {
@@ -419,7 +430,10 @@ export function ImportWizard() {
             <Button variant="outline" onClick={() => setStep(3)}>
               Back
             </Button>
-            <Button onClick={commit} disabled={plan.ready.length + plan.attention.length === 0}>
+            <Button
+              onClick={() => void commit()}
+              disabled={plan.ready.length + plan.attention.length === 0}
+            >
               Import {plan.ready.length + plan.attention.length} task
               {plan.ready.length + plan.attention.length === 1 ? "" : "s"}
             </Button>

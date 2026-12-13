@@ -21,8 +21,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DATA, invalidateData } from "@/lib/hooks";
-import { useSession } from "@/lib/session";
-import * as S from "@/lib/store";
+import { useLookups, useSession } from "@/lib/session";
 import type { Status, TaskView } from "@/lib/types";
 import { NewTaskPanel } from "./NewTaskPanel";
 import { QuickAddRow } from "./QuickAdd";
@@ -33,13 +32,13 @@ export interface NewTaskDefaults {
 }
 interface Actions {
   setStatus(t: TaskView, statusId: string): Promise<boolean>;
-  setPriority(t: TaskView, id: string): void;
-  setDue(t: TaskView, date: string | null): void;
-  assign(t: TaskView, memberId: string): void;
+  setPriority(t: TaskView, id: string): Promise<void>;
+  setDue(t: TaskView, date: string | null): Promise<void>;
+  assign(t: TaskView, memberId: string): Promise<void>;
   complete(t: TaskView): Promise<boolean>;
-  reopen(t: TaskView): void;
+  reopen(t: TaskView): Promise<void>;
   openProgress(t: TaskView): void;
-  addProgress(t: TaskView, note: string): boolean;
+  addProgress(t: TaskView, note: string): Promise<boolean>;
   newTask(d?: NewTaskDefaults): void;
   focusQuickAdd(): void;
 }
@@ -53,7 +52,8 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wr
 
 export function ActionsProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const { scope } = useSession();
+  const { scope, backend } = useSession();
+  const lk = useLookups();
   const [prompt, setPrompt] = useState<{
     task: TaskView;
     status: Status;
@@ -81,10 +81,10 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
     [qc],
   );
   const run = useCallback(
-    (fn: () => void, id?: string, patch?: Partial<TaskView>) => {
+    async (fn: () => Promise<unknown>, id?: string, patch?: Partial<TaskView>) => {
       if (id && patch) patchCache(id, patch);
       try {
-        fn();
+        await fn();
         invalidateData(qc);
         return true;
       } catch (e) {
@@ -109,7 +109,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
     const sc = () => scope!;
     const setStatus: Actions["setStatus"] = async (t, statusId) => {
       if (!scope || statusId === t.status_id) return false;
-      const status = S.byId(S.getDB().statuses, statusId)!;
+      const status = lk.allStatuses.find((x) => x.id === statusId)!;
       let mjt: string | undefined;
       let reason: string | undefined;
       if (status.system_key === "shifted_mjt" && !t.mjt_job_id) {
@@ -123,9 +123,9 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
         reason = v;
       }
       const prev = t.status_id;
-      const ok = run(
+      const ok = await run(
         () =>
-          S.updateTask(
+          backend.updateTask(
             sc(),
             t.id,
             { status_id: statusId, ...(mjt ? { mjt_job_id: mjt } : {}) },
@@ -145,7 +145,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
           duration: 5000,
           action: {
             label: "Undo",
-            onClick: () => run(() => S.updateTask(sc(), t.id, { status_id: prev })),
+            onClick: () => void run(() => backend.updateTask(sc(), t.id, { status_id: prev })),
           },
         });
       }
@@ -153,10 +153,10 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
     };
     return {
       setStatus,
-      setPriority: (t, id) => {
-        const p = S.byId(S.getDB().priorities, id)!;
+      setPriority: async (t, id) => {
+        const p = lk.allPriorities.find((x) => x.id === id)!;
         if (
-          run(() => S.updateTask(sc(), t.id, { priority_id: id }), t.id, {
+          await run(() => backend.updateTask(sc(), t.id, { priority_id: id }), t.id, {
             priority_id: id,
             priority_name: p.name,
             priority_color: p.color,
@@ -165,26 +165,31 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
         )
           toast.success(`${t.task_code} priority: ${p.name}`);
       },
-      setDue: (t, date) => {
-        if (run(() => S.updateTask(sc(), t.id, { due_date: date }), t.id, { due_date: date }))
+      setDue: async (t, date) => {
+        if (
+          await run(() => backend.updateTask(sc(), t.id, { due_date: date }), t.id, {
+            due_date: date,
+          })
+        )
           toast.success(
             date ? `${t.task_code} due date updated` : `${t.task_code} due date cleared`,
           );
       },
-      assign: (t, memberId) => {
-        if (run(() => S.updateTask(sc(), t.id, { assigned_to_id: memberId })))
+      assign: async (t, memberId) => {
+        if (await run(() => backend.updateTask(sc(), t.id, { assigned_to_id: memberId })))
           toast.success(`${t.task_code} reassigned`);
       },
-      complete: (t) => setStatus(t, S.statusByKey("completed").id),
-      reopen: (t) => {
-        if (run(() => S.reopenTask(sc(), t.id))) toast.success(`${t.task_code} reopened`);
+      complete: (t) => setStatus(t, lk.allStatuses.find((x) => x.system_key === "completed")!.id),
+      reopen: async (t) => {
+        if (await run(() => backend.reopenTask(sc(), t.id)))
+          toast.success(`${t.task_code} reopened`);
       },
       openProgress: (t) => {
         setProgressText("");
         setProgress(t);
       },
-      addProgress: (t, note) => {
-        const ok = run(() => S.addProgress(sc(), t.id, note));
+      addProgress: async (t, note) => {
+        const ok = await run(() => backend.addProgress(sc(), t.id, note));
         if (ok) toast.success(`Update added to ${t.task_code}`);
         return ok;
       },
@@ -200,7 +205,7 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
         } else setQuickOpen(true);
       },
     };
-  }, [scope, run, ask]);
+  }, [scope, backend, lk.allStatuses, lk.allPriorities, run, ask]);
 
   const closePrompt = (v: string | null) => {
     prompt?.resolve(v);
@@ -276,9 +281,13 @@ export function ActionsProvider({ children }: { children: ReactNode }) {
       >
         <DialogContent className="sm:max-w-md">
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              if (progress && progressText.trim() && api.addProgress(progress, progressText))
+              if (
+                progress &&
+                progressText.trim() &&
+                (await api.addProgress(progress, progressText))
+              )
                 setProgress(null);
             }}
           >

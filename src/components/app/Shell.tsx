@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -33,7 +34,7 @@ import { useLookups, useSession } from "@/lib/session";
 import { getDB } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
-import { Avatar, CategoryIcon } from "./bits";
+import { Avatar, CategoryIcon, Combobox } from "./bits";
 
 const COLLAPSE_KEY = "ops.sidebar.collapsed";
 
@@ -50,7 +51,7 @@ function Logo({ small }: { small?: boolean }) {
   );
 }
 
-export function SignIn() {
+function LocalSignIn() {
   const { signIn } = useSession();
   const people = getDB().members.filter((m) => m.is_active && m.user_id);
   return (
@@ -60,8 +61,9 @@ export function SignIn() {
         <div>
           <h1 className="page-title">Sign in</h1>
           <p className="mt-1 text-[13px] text-slate">
-            Local mode: data is saved in this browser only. Choose your profile to continue. Email
-            and password sign-in arrives with the database connection.
+            Local mode: the database isn&apos;t connected, so data is saved in this browser only.
+            Choose your profile to continue. Email sign-in appears once the database schema is
+            applied.
           </p>
         </div>
         <ul className="space-y-2">
@@ -85,6 +87,138 @@ export function SignIn() {
       </div>
     </main>
   );
+}
+
+function SupabaseSignIn() {
+  const { authEmail, canClaimAdmin, signInWithPassword, signUp, claimAdmin, signOut } =
+    useSession();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [code, setCode] = useState("EHT");
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    const err = await (creating
+      ? signUp(email.trim(), password)
+      : signInWithPassword(email.trim(), password));
+    setMsg(err);
+    setBusy(false);
+  };
+  // Signed in, but no team member is linked to this login yet
+  if (authEmail !== null)
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <div className="card-surface w-full max-w-sm space-y-4 p-6">
+          <Logo />
+          <h1 className="page-title">Almost there</h1>
+          <p className="text-[13px] text-slate">
+            You&apos;re signed in as <b>{authEmail}</b>, but this login isn&apos;t linked to a team
+            member.
+            {canClaimAdmin
+              ? " No admin has signed in yet, so you can claim one of the starter admin profiles."
+              : " Ask an admin to add this email to your team member profile in Settings, then sign in again."}
+          </p>
+          {canClaimAdmin && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setMsg(await claimAdmin(code));
+              }}
+              className="space-y-2"
+            >
+              <label htmlFor="claim" className="text-[13px] font-medium text-slate">
+                Which profile are you?
+              </label>
+              <Combobox
+                id="claim"
+                ariaLabel="Admin profile"
+                value={code}
+                onChange={setCode}
+                options={[
+                  { value: "EHT", label: "Ehtisham" },
+                  { value: "SM", label: "Sir Munir" },
+                ]}
+              />
+              <Button type="submit" className="w-full max-md:min-h-11">
+                Claim this profile
+              </Button>
+            </form>
+          )}
+          {msg && (
+            <p role="alert" className="text-[13px] text-st-red">
+              {msg}
+            </p>
+          )}
+          <Button variant="outline" className="w-full max-md:min-h-11" onClick={signOut}>
+            Sign out
+          </Button>
+        </div>
+      </main>
+    );
+  return (
+    <main className="flex min-h-screen items-center justify-center px-4">
+      <form onSubmit={submit} className="card-surface w-full max-w-sm space-y-4 p-6">
+        <Logo />
+        <h1 className="page-title">{creating ? "Create account" : "Sign in"}</h1>
+        <div className="space-y-1.5">
+          <label htmlFor="si-email" className="text-[13px] font-medium text-slate">
+            Email
+          </label>
+          <Input
+            id="si-email"
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="max-md:min-h-11"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="si-pw" className="text-[13px] font-medium text-slate">
+            Password
+          </label>
+          <Input
+            id="si-pw"
+            type="password"
+            autoComplete={creating ? "new-password" : "current-password"}
+            minLength={6}
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="max-md:min-h-11"
+          />
+        </div>
+        {msg && (
+          <p role="alert" className="text-[13px] text-st-red">
+            {msg}
+          </p>
+        )}
+        <Button type="submit" disabled={busy} className="w-full max-md:min-h-11">
+          {busy ? "Please wait…" : creating ? "Create account" : "Sign in"}
+        </Button>
+        <button
+          type="button"
+          onClick={() => {
+            setCreating((c) => !c);
+            setMsg(null);
+          }}
+          className="w-full text-center text-[13px] text-st-blue hover:underline"
+        >
+          {creating ? "I already have an account" : "First time? Create an account"}
+        </button>
+      </form>
+    </main>
+  );
+}
+
+export function SignIn() {
+  const { mode } = useSession();
+  return mode === "supabase" ? <SupabaseSignIn /> : <LocalSignIn />;
 }
 
 function NavItem({

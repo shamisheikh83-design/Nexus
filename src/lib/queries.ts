@@ -1,7 +1,40 @@
 import { addDays, addMonths, endOfMonth, startOfMonth, todayPK, monthLabel } from "./dates";
 import { allViews, getDB, matchesFilters, sortViews, defaultSort } from "./store";
 import { BANDS, GROUPS } from "./types";
-import type { BandKey, Group, Scope, TaskFilters, TaskView } from "./types";
+import type {
+  BandKey,
+  Category,
+  Company,
+  Group,
+  Member,
+  Priority,
+  Scope,
+  Settings,
+  Status,
+  TaskFilters,
+  TaskView,
+} from "./types";
+
+/** Reference data every aggregate needs. The local DB and the Supabase backend both provide it. */
+export interface Lookups {
+  companies: Company[];
+  categories: Category[];
+  priorities: Priority[];
+  statuses: Status[];
+  members: Member[];
+  settings: Settings;
+}
+/** Everything an aggregate needs: the tasks the user may see, reference data, and "today" in Asia/Karachi. */
+export interface Ctx {
+  views: TaskView[];
+  d: Lookups;
+  today: string;
+}
+export const localCtx = (scope: Scope): Ctx => ({
+  views: allViews(scope),
+  d: getDB(),
+  today: todayPK(),
+});
 
 /* Dashboard filters ------------------------------------------------- */
 export interface DashFilters {
@@ -45,10 +78,9 @@ export interface AttentionGroup {
   items: TaskView[];
   figure: (t: TaskView) => string;
 }
-export function dashboard(scope: Scope, f: DashFilters) {
-  const d = getDB();
-  const today = todayPK();
-  const base = allViews(scope).filter((t) => matchesFilters(t, dashToTaskFilters(f), today));
+export function dashboard(ctx: Ctx, f: DashFilters) {
+  const { d, today } = ctx;
+  const base = ctx.views.filter((t) => matchesFilters(t, dashToTaskFilters(f), today));
   const open = base.filter((t) => t.state === "Open");
   const closed = base.filter((t) => t.state === "Closed");
   const within30 = closed.filter((t) => t.closed_on! >= addDays(today, -30));
@@ -146,8 +178,8 @@ export function dashboard(scope: Scope, f: DashFilters) {
   return { kpis, categories, ageing, attention, today };
 }
 
-export function categoryStats(scope: Scope, categoryId: string) {
-  const rows = allViews(scope).filter((t) => t.category_id === categoryId);
+export function categoryStats(ctx: Ctx, categoryId: string) {
+  const rows = ctx.views.filter((t) => t.category_id === categoryId);
   const open = rows.filter((t) => t.state === "Open");
   return {
     open: open.length,
@@ -157,15 +189,13 @@ export function categoryStats(scope: Scope, categoryId: string) {
     others: open.filter((t) => t.responsibility_group !== "Ehtisham").length,
   };
 }
-export function categoryOpenCounts(scope: Scope) {
+export function categoryOpenCounts(ctx: Ctx) {
   const m: Record<string, number> = {};
-  for (const t of allViews(scope))
-    if (t.state === "Open") m[t.category_id] = (m[t.category_id] ?? 0) + 1;
+  for (const t of ctx.views) if (t.state === "Open") m[t.category_id] = (m[t.category_id] ?? 0) + 1;
   return m;
 }
-export function myOverdueCount(scope: Scope) {
-  return allViews(scope).filter((t) => t.assigned_to_id === scope.memberId && t.flag === "Overdue")
-    .length;
+export function myOverdueCount(ctx: Ctx, memberId: string) {
+  return ctx.views.filter((t) => t.assigned_to_id === memberId && t.flag === "Overdue").length;
 }
 
 /* My Tasks ----------------------------------------------------------- */
@@ -178,8 +208,8 @@ export const MY_GROUPS = [
   { key: "completed", label: "Completed" },
 ] as const;
 export type MyGroupKey = (typeof MY_GROUPS)[number]["key"];
-export function myTasks(scope: Scope, memberId: string, extra: TaskFilters = {}) {
-  const today = todayPK();
+export function myTasks(ctx: Ctx, memberId: string, extra: TaskFilters = {}) {
+  const { today } = ctx;
   const out: Record<MyGroupKey, TaskView[]> = {
     overdue: [],
     today: [],
@@ -188,7 +218,7 @@ export function myTasks(scope: Scope, memberId: string, extra: TaskFilters = {})
     upcoming: [],
     completed: [],
   };
-  const rows = allViews(scope).filter(
+  const rows = ctx.views.filter(
     (t) =>
       t.assigned_to_id === memberId && matchesFilters(t, { ...extra, state: undefined }, today),
   );
@@ -214,9 +244,9 @@ export interface CalFilters {
   categoryId?: string;
   showClosed?: boolean;
 }
-export function calendarTasks(scope: Scope, from: string, to: string, f: CalFilters) {
-  const today = todayPK();
-  const base = allViews(scope).filter((t) =>
+export function calendarTasks(ctx: Ctx, from: string, to: string, f: CalFilters) {
+  const { today } = ctx;
+  const base = ctx.views.filter((t) =>
     matchesFilters(t, { assigneeId: f.assigneeId, categoryId: f.categoryId }, today),
   );
   const byDay: Record<string, TaskView[]> = {};
@@ -240,11 +270,10 @@ export interface ReportFilters {
   companyId?: string;
   assigneeId?: string;
 }
-export function reportData(scope: Scope, f: ReportFilters) {
-  const d = getDB();
-  const today = todayPK();
+export function reportData(ctx: Ctx, f: ReportFilters) {
+  const { d, today } = ctx;
   const tf = dashToTaskFilters({ ...f, statusIds: undefined, priorityId: undefined });
-  const rows = allViews(scope).filter((t) => matchesFilters(t, tf, today));
+  const rows = ctx.views.filter((t) => matchesFilters(t, tf, today));
   const open = rows.filter((t) => t.state === "Open");
   const closed = rows.filter((t) => t.state === "Closed");
 
@@ -303,7 +332,7 @@ export function reportData(scope: Scope, f: ReportFilters) {
 
   const months: { key: string; label: string; raised: number; closed: number }[] = [];
   const startM = startOfMonth(addMonths(today, -11));
-  const noDate = allViews(scope).filter((t) =>
+  const noDate = ctx.views.filter((t) =>
     matchesFilters(
       t,
       { categoryId: f.categoryId, companyId: f.companyId, assigneeId: f.assigneeId },

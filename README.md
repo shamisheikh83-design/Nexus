@@ -9,9 +9,9 @@ This project was built with [Lovable](https://lovable.dev).
 A focused task system for executive operations: one master task table, a dashboard, category pages, My Tasks,
 activity history, calendar, reports (Excel and PDF export), settings and an Excel import wizard.
 
-- **Data layer:** currently local (browser storage), with the Postgres schema ready in
-  [`docs/database`](docs/database/README.md). Read that file before relying on it for shared use.
-- **Sign-in:** local profile picker (roles: admin, manager, user) until Supabase auth is connected.
+- **Data layer:** uses Supabase automatically once the schema in [`docs/database`](docs/database/README.md) is applied;
+  until then it runs on browser-only storage. Read that file before relying on it for shared use.
+- **Sign-in:** email and password with Supabase (roles: admin, manager, user); a profile picker in local mode.
 - **Tests:** `npm test` covers flags, task codes, status logic, history, roles, search and the import.
 
 ## Build with Lovable

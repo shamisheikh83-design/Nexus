@@ -706,6 +706,34 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
   }
   syncNextNumber(d);
   d.settings.next_task_number = Math.max(d.settings.next_task_number, counter);
+  const summary = buildSummary(plan, histOk);
+  d.batches.push({
+    id: uid(),
+    file_name: fileName,
+    imported_by: scope.memberId,
+    imported_at: now,
+    summary,
+  });
+  d.audit.push({
+    id: uid(),
+    entity: "import",
+    entity_id: null,
+    action: "import",
+    old_value: null,
+    new_value: {
+      fileName,
+      ...{ imported: summary.imported, duplicates: summary.duplicatesSkipped },
+    },
+    actor_id: scope.memberId,
+    occurred_at: now,
+  });
+  applyDB(d);
+  return summary;
+}
+
+/** Result screen + downloadable lists, shared by every backend. */
+export function buildSummary(plan: ImportPlan, histOk: number): ImportSummary {
+  const all = [...plan.ready, ...plan.attention].sort((a, b) => a.rowNo - b.rowNo);
   const lists = {
     Imported: all.map((p) => ({
       Row: p.rowNo,
@@ -731,7 +759,7 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
       Update: x.note,
     })),
   };
-  const summary: ImportSummary = {
+  return {
     totalRows: plan.totalRows,
     imported: all.length,
     duplicatesSkipped: plan.duplicates.length,
@@ -740,28 +768,6 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
     historyUnmatched: plan.unmatchedHistory.length,
     lists,
   };
-  d.batches.push({
-    id: uid(),
-    file_name: fileName,
-    imported_by: scope.memberId,
-    imported_at: now,
-    summary,
-  });
-  d.audit.push({
-    id: uid(),
-    entity: "import",
-    entity_id: null,
-    action: "import",
-    old_value: null,
-    new_value: {
-      fileName,
-      ...{ imported: summary.imported, duplicates: summary.duplicatesSkipped },
-    },
-    actor_id: scope.memberId,
-    occurred_at: now,
-  });
-  applyDB(d);
-  return summary;
 }
 
 export function listToXlsx(name: string, rows: Record<string, unknown>[]) {

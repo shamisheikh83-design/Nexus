@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { invalidateData } from "@/lib/hooks";
 import { loadPrefs, rememberUse, useLookups, useSession } from "@/lib/session";
-import * as S from "@/lib/store";
+import { uid } from "@/lib/store";
 import { Combobox } from "./bits";
 
 /** Single-row inline add: Title → Category → Assigned To → Priority → Enter. */
@@ -20,14 +20,14 @@ export function QuickAddRow({
   idPrefix?: string;
 }) {
   const lk = useLookups();
-  const { scope, member } = useSession();
+  const { scope, member, backend } = useSession();
   const qc = useQueryClient();
   const [title, setTitle] = useState("");
   const [cat, setCat] = useState("");
   const [who, setWho] = useState("");
   const [pri, setPri] = useState("");
   const lock = useRef(false);
-  const key = useRef(S.uid());
+  const key = useRef(uid());
   const ref = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export function QuickAddRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryId, member?.id, lk.v]);
 
-  const submit = () => {
+  const submit = async () => {
     if (!scope || lock.current) return;
     if (!title.trim()) {
       toast.error("Type a title first.");
@@ -52,7 +52,7 @@ export function QuickAddRow({
     }
     lock.current = true;
     try {
-      const t = S.createTask(
+      const t = await backend.createTask(
         scope,
         {
           title,
@@ -61,7 +61,7 @@ export function QuickAddRow({
           company_id: lk.settings.default_company_id,
           assigned_to_id: who,
           priority_id: pri,
-          status_id: S.statusByKey("not_started").id,
+          status_id: lk.allStatuses.find((x) => x.system_key === "not_started")!.id,
           due_date: null,
         },
         { idempotencyKey: key.current },
@@ -70,7 +70,7 @@ export function QuickAddRow({
       invalidateData(qc);
       toast.success(`${t.task_code} created`);
       setTitle("");
-      key.current = S.uid();
+      key.current = uid();
       onSaved?.();
       ref.current?.focus();
     } catch (e) {
@@ -84,7 +84,7 @@ export function QuickAddRow({
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        submit();
+        void submit();
       }}
       className="card-surface flex flex-wrap items-center gap-2 p-2.5 md:flex-nowrap"
       aria-label="Quick add task"

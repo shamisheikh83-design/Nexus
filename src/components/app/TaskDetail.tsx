@@ -53,7 +53,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { invalidateData, useTask, useTimeline } from "@/lib/hooks";
 import { useLookups, useSession } from "@/lib/session";
-import * as S from "@/lib/store";
 import type { TaskView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
@@ -151,7 +150,7 @@ function EditDialog({
   onOpenChange: (o: boolean) => void;
 }) {
   const lk = useLookups();
-  const { scope } = useSession();
+  const { scope, backend } = useSession();
   const qc = useQueryClient();
   const [f, setF] = useState({
     title: task.title,
@@ -182,9 +181,9 @@ function EditDialog({
   }, [open, task]);
   const set = (k: keyof typeof f) => (v: string) => setF((p) => ({ ...p, [k]: v }));
   const dueBad = !!f.due_date && f.due_date < task.raised_date;
-  const submit = () => {
+  const submit = async () => {
     try {
-      S.updateTask(
+      await backend.updateTask(
         scope!,
         task.id,
         { ...f, due_date: f.due_date || null },
@@ -208,7 +207,7 @@ function EditDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            submit();
+            void submit();
           }}
           className="space-y-3.5"
         >
@@ -316,7 +315,7 @@ function EditDialog({
 
 function Body({ task }: { task: TaskView }) {
   const act = useActions();
-  const { scope } = useSession();
+  const { scope, backend } = useSession();
   const qc = useQueryClient();
   const nav = useNavigate();
   const lk = useLookups();
@@ -324,9 +323,9 @@ function Body({ task }: { task: TaskView }) {
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   const [note, setNote] = useState("");
-  const patch = (p: Parameters<typeof S.updateTask>[2], okMsg = "Saved") => {
+  const patch = async (p: Parameters<typeof backend.updateTask>[2], okMsg = "Saved") => {
     try {
-      S.updateTask(scope!, task.id, p);
+      await backend.updateTask(scope!, task.id, p);
       invalidateData(qc);
       toast.success(okMsg);
     } catch (e) {
@@ -366,7 +365,12 @@ function Body({ task }: { task: TaskView }) {
               </DropdownMenuItem>
               {!closed && (
                 <DropdownMenuItem
-                  onSelect={() => void act.setStatus(task, S.statusByKey("shifted_mjt").id)}
+                  onSelect={() =>
+                    void act.setStatus(
+                      task,
+                      lk.allStatuses.find((x) => x.system_key === "shifted_mjt")!.id,
+                    )
+                  }
                 >
                   <ArrowRightLeft />
                   Transfer to MJT
@@ -374,7 +378,12 @@ function Body({ task }: { task: TaskView }) {
               )}
               {!closed && (
                 <DropdownMenuItem
-                  onSelect={() => void act.setStatus(task, S.statusByKey("cancelled").id)}
+                  onSelect={() =>
+                    void act.setStatus(
+                      task,
+                      lk.allStatuses.find((x) => x.system_key === "cancelled")!.id,
+                    )
+                  }
                 >
                   <XCircle />
                   Cancel Task
@@ -544,9 +553,9 @@ function Body({ task }: { task: TaskView }) {
       </Tabs>
       <form
         className="flex items-center gap-2 border-t bg-white px-5 py-3"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (note.trim() && act.addProgress(task, note)) setNote("");
+          if (note.trim() && (await act.addProgress(task, note))) setNote("");
         }}
       >
         <Input
@@ -579,9 +588,9 @@ function Body({ task }: { task: TaskView }) {
           <AlertDialogFooter>
             <AlertDialogCancel>Keep task</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
+              onClick={async () => {
                 try {
-                  S.softDeleteTask(scope!, task.id);
+                  await backend.softDeleteTask(scope!, task.id);
                   invalidateData(qc);
                   toast.success(`${task.task_code} deleted`);
                   void nav({ to: "/tasks" });

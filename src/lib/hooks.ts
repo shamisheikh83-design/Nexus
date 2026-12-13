@@ -4,17 +4,40 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useSession } from "./session";
+import type { Backend } from "./backend";
+import { todayPK } from "./dates";
 import * as Q from "./queries";
-import * as S from "./store";
-import type { SortKey, TaskFilters, TaskView } from "./types";
+import { useSession } from "./session";
+import type { Scope, SortKey, TaskFilters, TaskView } from "./types";
 
 export const DATA = "data";
 export const invalidateData = (qc: QueryClient) => qc.invalidateQueries({ queryKey: [DATA] });
 
-function useScopeKey() {
-  const { scope } = useSession();
-  return { scope, k: [scope?.role, scope?.memberId] as const };
+function useBe() {
+  const { scope, backend, mode, ready } = useSession();
+  return {
+    scope,
+    be: backend,
+    k: [mode, scope?.role, scope?.memberId] as const,
+    on: ready && !!scope && mode !== "checking",
+  };
+}
+/** Shared by every aggregate: the tasks the user may see, reference data, and today's date in Asia/Karachi. */
+async function ctxFor(
+  qc: QueryClient,
+  be: Backend,
+  scope: Scope,
+  k: readonly unknown[],
+): Promise<Q.Ctx> {
+  const [views, d] = await Promise.all([
+    qc.fetchQuery({
+      queryKey: [DATA, "views", ...k],
+      queryFn: () => be.allViews(scope),
+      staleTime: 2000,
+    }),
+    be.lookups(),
+  ]);
+  return { views, d, today: todayPK() };
 }
 
 export function useTasks(
@@ -24,94 +47,97 @@ export function useTasks(
   page: number,
   pageSize = 50,
 ) {
-  const { scope, k } = useScopeKey();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "tasks", ...k, filters, sort, dir, page, pageSize],
-    queryFn: () => S.queryTasks(scope!, filters, { sort, dir, page, pageSize }),
-    enabled: !!scope,
+    queryFn: () => be.listTasks(scope!, filters, { sort, dir, page, pageSize }),
+    enabled: on,
     placeholderData: keepPreviousData,
   });
 }
 export function useTask(code: string) {
-  const { scope, k } = useScopeKey();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "task", ...k, code],
-    queryFn: () => S.getTaskByCode(scope!, code),
-    enabled: !!scope,
+    queryFn: () => be.getTask(scope!, code),
+    enabled: on,
   });
 }
 export function useTimeline(taskId: string | undefined) {
-  const { scope, k } = useScopeKey();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "timeline", ...k, taskId],
-    queryFn: () => S.feedFor(scope!, taskId),
-    enabled: !!scope && !!taskId,
+    queryFn: () => be.feed(scope!, taskId),
+    enabled: on && !!taskId,
   });
 }
 export function useFeed() {
-  const { scope, k } = useScopeKey();
-  return useQuery({
-    queryKey: [DATA, "feed", ...k],
-    queryFn: () => S.feedFor(scope!),
-    enabled: !!scope,
-  });
+  const { scope, be, k, on } = useBe();
+  return useQuery({ queryKey: [DATA, "feed", ...k], queryFn: () => be.feed(scope!), enabled: on });
 }
 export function useDashboard(f: Q.DashFilters) {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "dash", ...k, f],
-    queryFn: () => Q.dashboard(scope!, f),
-    enabled: !!scope,
+    queryFn: async () => Q.dashboard(await ctxFor(qc, be, scope!, k), f),
+    enabled: on,
     placeholderData: keepPreviousData,
   });
 }
 export function useCategoryStats(id: string) {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "catstats", ...k, id],
-    queryFn: () => Q.categoryStats(scope!, id),
-    enabled: !!scope,
+    queryFn: async () => Q.categoryStats(await ctxFor(qc, be, scope!, k), id),
+    enabled: on,
   });
 }
 export function useCategoryCounts() {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "catcounts", ...k],
-    queryFn: () => Q.categoryOpenCounts(scope!),
-    enabled: !!scope,
+    queryFn: async () => Q.categoryOpenCounts(await ctxFor(qc, be, scope!, k)),
+    enabled: on,
   });
 }
 export function useMyOverdue() {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "myoverdue", ...k],
-    queryFn: () => Q.myOverdueCount(scope!),
-    enabled: !!scope,
+    queryFn: async () => Q.myOverdueCount(await ctxFor(qc, be, scope!, k), scope!.memberId),
+    enabled: on,
   });
 }
 export function useMyTasks(extra: TaskFilters) {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "my", ...k, extra],
-    queryFn: () => Q.myTasks(scope!, scope!.memberId, extra),
-    enabled: !!scope,
+    queryFn: async () => Q.myTasks(await ctxFor(qc, be, scope!, k), scope!.memberId, extra),
+    enabled: on,
   });
 }
 export function useCalendar(from: string, to: string, f: Q.CalFilters) {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "cal", ...k, from, to, f],
-    queryFn: () => Q.calendarTasks(scope!, from, to, f),
-    enabled: !!scope,
+    queryFn: async () => Q.calendarTasks(await ctxFor(qc, be, scope!, k), from, to, f),
+    enabled: on,
     placeholderData: keepPreviousData,
   });
 }
 export function useReport(f: Q.ReportFilters) {
-  const { scope, k } = useScopeKey();
+  const qc = useQueryClient();
+  const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "report", ...k, f],
-    queryFn: () => Q.reportData(scope!, f),
-    enabled: !!scope,
+    queryFn: async () => Q.reportData(await ctxFor(qc, be, scope!, k), f),
+    enabled: on,
     placeholderData: keepPreviousData,
   });
 }

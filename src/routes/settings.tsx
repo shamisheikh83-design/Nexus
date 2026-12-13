@@ -27,8 +27,9 @@ import { ImportWizard } from "@/components/app/ImportWizard";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { fmtDateTime } from "@/lib/dates";
 import { invalidateData } from "@/lib/hooks";
-import { useDBVersion, useLookups, useSession } from "@/lib/session";
-import * as S from "@/lib/store";
+import { useLookups, useSession } from "@/lib/session";
+import { useQuery } from "@tanstack/react-query";
+import { uid } from "@/lib/store";
 import type { Group, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/settings")({
@@ -139,22 +140,28 @@ const CONFIG: Record<
 
 function LookupTab({ table }: { table: Table }) {
   const cfg = CONFIG[table];
-  const { scope } = useSession();
+  const { scope, backend, mode } = useSession();
   const qc = useQueryClient();
-  const v = useDBVersion();
-  const rows = (S.getDB()[table] as unknown as Record<string, unknown>[])
+  const lk = useLookups();
+  const source = {
+    categories: lk.allCategories,
+    companies: lk.allCompanies,
+    priorities: lk.allPriorities,
+    statuses: lk.allStatuses,
+    members: lk.allMembers,
+  }[table] as unknown as Record<string, unknown>[];
+  const rows = source
     .slice()
     .sort(
       (a, b) =>
         ((a.sort_order as number) ?? (a.rank as number) ?? 0) -
         ((b.sort_order as number) ?? (b.rank as number) ?? 0),
     );
-  void v;
   const [edit, setEdit] = useState<Record<string, unknown> | null>(null);
   const [isNew, setIsNew] = useState(false);
-  const run = (fn: () => void, ok?: string) => {
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
     try {
-      fn();
+      await fn();
       invalidateData(qc);
       if (ok) toast.success(ok);
       return true;
@@ -185,32 +192,32 @@ function LookupTab({ table }: { table: Table }) {
     setIsNew(false);
     setEdit({ ...r, login: !!r.user_id });
   };
-  const save = () => {
+  const save = async () => {
     if (!edit) return;
     const row = { ...edit } as Record<string, unknown>;
     if (table === "members") {
-      row.user_id = row.login ? (row.user_id ?? S.uid()) : null;
+      // Local mode links a login directly; with the database, a login links itself when that email signs in.
+      if (mode === "local") row.user_id = row.login ? (row.user_id ?? uid()) : null;
       delete row.login;
       if (!row.email) row.email = null;
     }
-    if (run(() => S.saveLookup(scope!, table, row as never), `${cfg.title} saved`)) setEdit(null);
+    if (await run(() => backend.saveLookup(scope!, table, row), `${cfg.title} saved`))
+      setEdit(null);
   };
   const move = (i: number, dir: number) => {
     const ids = rows.map((r) => r.id as string);
     const j = i + dir;
     if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-    run(() => S.reorder(scope!, table as "categories", ids));
+    void run(() => backend.reorder(scope!, table as "categories", ids));
   };
   const remove = (r: Record<string, unknown>) =>
     run(
-      () => S.deleteLookup(scope!, table as "categories", r.id as string),
+      () => backend.deleteLookup(scope!, table as "categories", r.id as string),
       `${r[cfg.nameKey]} deleted`,
     );
   const toggleActive = (r: Record<string, unknown>) =>
-    run(() =>
-      S.saveLookup(scope!, table, { id: r.id as string, is_active: !r.is_active } as never),
-    );
+    run(() => backend.saveLookup(scope!, table, { id: r.id as string, is_active: !r.is_active }));
   return (
     <div className="space-y-3">
       <div className="flex justify-end">
@@ -319,7 +326,7 @@ function LookupTab({ table }: { table: Table }) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              save();
+              void save();
             }}
           >
             <DialogHeader>
@@ -329,75 +336,83 @@ function LookupTab({ table }: { table: Table }) {
               <DialogDescription>Changes are written to the audit log.</DialogDescription>
             </DialogHeader>
             <div className="my-4 space-y-3.5">
-              {cfg.fields.map((f) => {
-                const val = edit?.[f.key];
-                const locked = f.createOnly && !isNew;
-                if (f.type === "switch")
+              {cfg.fields
+                .filter((f) => !(f.key === "login" && mode === "supabase"))
+                .map((f) => {
+                  const val = edit?.[f.key];
+                  const locked = f.createOnly && !isNew;
+                  if (f.type === "switch")
+                    return (
+                      <label
+                        key={f.key}
+                        className="flex items-center justify-between gap-3 text-[13px] font-medium text-slate"
+                      >
+                        {f.label}
+                        {locked && <span className="meta">locked</span>}
+                        <Switch
+                          disabled={locked}
+                          checked={!!val}
+                          onCheckedChange={(c) => setEdit((e) => ({ ...e!, [f.key]: c }))}
+                          aria-label={f.label}
+                        />
+                      </label>
+                    );
                   return (
-                    <label
-                      key={f.key}
-                      className="flex items-center justify-between gap-3 text-[13px] font-medium text-slate"
-                    >
-                      {f.label}
-                      {locked && <span className="meta">locked</span>}
-                      <Switch
-                        disabled={locked}
-                        checked={!!val}
-                        onCheckedChange={(c) => setEdit((e) => ({ ...e!, [f.key]: c }))}
-                        aria-label={f.label}
-                      />
-                    </label>
+                    <Field key={f.key} label={f.label} required={f.required} htmlFor={`f-${f.key}`}>
+                      {f.type === "text" && (
+                        <Input
+                          id={`f-${f.key}`}
+                          value={(val as string) ?? ""}
+                          onChange={(e) => setEdit((x) => ({ ...x!, [f.key]: e.target.value }))}
+                        />
+                      )}
+                      {f.type === "number" && (
+                        <Input
+                          id={`f-${f.key}`}
+                          type="number"
+                          min={1}
+                          value={(val as number) ?? ""}
+                          onChange={(e) =>
+                            setEdit((x) => ({ ...x!, [f.key]: Number(e.target.value) }))
+                          }
+                        />
+                      )}
+                      {f.type === "select" && (
+                        <Combobox
+                          ariaLabel={f.label}
+                          value={val as string}
+                          onChange={(x) => setEdit((p) => ({ ...p!, [f.key]: x }))}
+                          options={f.options!}
+                        />
+                      )}
+                      {f.type === "color" && (
+                        <div className="flex gap-2">
+                          {COLORS.map((c) => (
+                            <button
+                              key={c}
+                              type="button"
+                              aria-label={`Colour ${c}`}
+                              aria-pressed={val === c}
+                              onClick={() => setEdit((p) => ({ ...p!, [f.key]: c }))}
+                              className="size-8 rounded-full border-2 max-md:size-11"
+                              style={{
+                                backgroundColor: c,
+                                borderColor: val === c ? "#17243a" : "transparent",
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </Field>
                   );
-                return (
-                  <Field key={f.key} label={f.label} required={f.required} htmlFor={`f-${f.key}`}>
-                    {f.type === "text" && (
-                      <Input
-                        id={`f-${f.key}`}
-                        value={(val as string) ?? ""}
-                        onChange={(e) => setEdit((x) => ({ ...x!, [f.key]: e.target.value }))}
-                      />
-                    )}
-                    {f.type === "number" && (
-                      <Input
-                        id={`f-${f.key}`}
-                        type="number"
-                        min={1}
-                        value={(val as number) ?? ""}
-                        onChange={(e) =>
-                          setEdit((x) => ({ ...x!, [f.key]: Number(e.target.value) }))
-                        }
-                      />
-                    )}
-                    {f.type === "select" && (
-                      <Combobox
-                        ariaLabel={f.label}
-                        value={val as string}
-                        onChange={(x) => setEdit((p) => ({ ...p!, [f.key]: x }))}
-                        options={f.options!}
-                      />
-                    )}
-                    {f.type === "color" && (
-                      <div className="flex gap-2">
-                        {COLORS.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            aria-label={`Colour ${c}`}
-                            aria-pressed={val === c}
-                            onClick={() => setEdit((p) => ({ ...p!, [f.key]: c }))}
-                            className="size-8 rounded-full border-2 max-md:size-11"
-                            style={{
-                              backgroundColor: c,
-                              borderColor: val === c ? "#17243a" : "transparent",
-                            }}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </Field>
-                );
-              })}
+                })}
             </div>
+            {table === "members" && mode === "supabase" && (
+              <p className="meta mb-3">
+                A person can sign in once their email here matches the email they create their
+                account with. Leave it blank for someone who only receives tasks.
+              </p>
+            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEdit(null)}>
                 Cancel
@@ -413,15 +428,19 @@ function LookupTab({ table }: { table: Table }) {
 
 function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
   const lk = useLookups();
-  const { scope } = useSession();
+  const { scope, backend } = useSession();
   const qc = useQueryClient();
   const s = lk.settings;
   const [f, setF] = useState({ ...s });
   useEffect(() => setF({ ...s }), [s, lk.v]);
-  const max = S.getDB().tasks.reduce((a, t) => Math.max(a, S.codeNumber(t.task_code)), 0);
-  const save = () => {
+  const maxQ = useQuery({
+    queryKey: ["data", "maxno", lk.v],
+    queryFn: () => backend.maxTaskNumber(),
+  });
+  const max = maxQ.data ?? 0;
+  const save = async () => {
     try {
-      S.saveSettings(
+      await backend.saveSettings(
         scope!,
         kind === "defaults"
           ? { default_company_id: f.default_company_id, default_assignee_id: f.default_assignee_id }
@@ -453,7 +472,7 @@ function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        save();
+        void save();
       }}
       className="card-surface max-w-xl space-y-4 p-5"
     >
@@ -521,9 +540,9 @@ function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
 }
 
 function AuditTab() {
-  const v = useDBVersion();
-  void v;
-  const rows = S.getDB().audit.slice().reverse().slice(0, 300);
+  const { scope, backend } = useSession();
+  const q = useQuery({ queryKey: ["data", "audit"], queryFn: () => backend.audit(scope!) });
+  const rows = q.data ?? [];
   if (!rows.length)
     return (
       <div className="card-surface">
@@ -557,7 +576,7 @@ function AuditTab() {
             return (
               <tr key={a.id} className="border-b last:border-0 align-top">
                 <td className="whitespace-nowrap px-3 py-2">{fmtDateTime(a.occurred_at)}</td>
-                <td className="px-3 py-2">{S.memberName(a.actor_id)}</td>
+                <td className="px-3 py-2">{a.actor_name}</td>
                 <td className="px-3 py-2">{a.entity}</td>
                 <td className="px-3 py-2 capitalize">{a.action}</td>
                 <td className="px-3 py-2 text-slate">

@@ -57,9 +57,9 @@ function Row({ t }: { t: TaskView }) {
         )}
       </div>
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (note.trim() && act.addProgress(t, note)) setNote("");
+          if (note.trim() && (await act.addProgress(t, note))) setNote("");
         }}
       >
         <Input

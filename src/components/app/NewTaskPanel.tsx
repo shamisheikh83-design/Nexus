@@ -16,7 +16,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { invalidateData } from "@/lib/hooks";
 import { loadPrefs, rememberUse, useLookups, useSession } from "@/lib/session";
-import * as S from "@/lib/store";
+import { uid } from "@/lib/store";
 import { todayPK } from "@/lib/dates";
 import { useQueryClient } from "@tanstack/react-query";
 import { Combobox, DateField, Field } from "./bits";
@@ -56,12 +56,12 @@ export function NewTaskPanel({
   defaults: NewTaskDefaults;
 }) {
   const lk = useLookups();
-  const { scope, member } = useSession();
+  const { scope, member, backend } = useSession();
   const qc = useQueryClient();
   const [more, setMore] = useState(true);
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
-  const idemKey = useRef(S.uid());
+  const idemKey = useRef(uid());
 
   const initial = useMemo<Values>(() => {
     const prefs = loadPrefs(member?.id);
@@ -102,7 +102,7 @@ export function NewTaskPanel({
   useEffect(() => {
     if (open) {
       reset(initial);
-      idemKey.current = S.uid();
+      idemKey.current = uid();
       lock.current = false;
       setTimeout(() => setFocus("title"), 80);
     }
@@ -126,7 +126,7 @@ export function NewTaskPanel({
       lock.current = true;
       setSaving(true);
       try {
-        const t = S.createTask(
+        const t = await backend.createTask(
           scope,
           {
             title: v.title,
@@ -156,7 +156,7 @@ export function NewTaskPanel({
             priority_id: keep.priority_id,
             status_id: keep.status_id,
           });
-          idemKey.current = S.uid();
+          idemKey.current = uid();
           setTimeout(() => setFocus("title"), 50);
         } else onOpenChange(false);
       } catch (e) {
