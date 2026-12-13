@@ -136,7 +136,7 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
     ),
     mk(
       "soon",
-      "Due within 7 days",
+      `Due within ${d.settings.due_soon_days} days`,
       open.filter((t) => t.flag === "Due This Week"),
       (a, b) => (a.due_date! < b.due_date! ? -1 : 1),
       (t) =>
@@ -177,6 +177,8 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
   ];
   return { kpis, categories, ageing, attention, today };
 }
+
+export type DashboardData = ReturnType<typeof dashboard>;
 
 export function categoryStats(ctx: Ctx, categoryId: string) {
   const rows = ctx.views.filter((t) => t.category_id === categoryId);

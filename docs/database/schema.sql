@@ -203,7 +203,8 @@ create trigger audit_log_append_only before update or delete on public.audit_log
 -- Task ID generation: row-locked counter, so concurrent saves never collide
 -- ---------------------------------------------------------------------
 create or replace function public.format_task_code(prefix text, n int) returns text
-language sql immutable as $$ select prefix || lpad(n::text, 3, '0') $$;
+-- T-001 ... T-999, then T-1000 onwards (lpad alone would TRUNCATE numbers longer than 3 digits)
+language sql immutable as $$ select prefix || case when n < 1000 then lpad(n::text, 3, '0') else n::text end $$;
 
 create or replace function public.task_number(code text) returns int
 language sql immutable as $$ select coalesce(substring(code from '(\d+)\s*$')::int, 0) $$;
@@ -464,16 +465,18 @@ returns jsonb language sql stable security invoker set search_path = public as $
        and (prm.d_from is null or (case prm.df when 'due' then v.due_date when 'closed' then v.closed_on else v.raised_date end) >= prm.d_from)
        and (prm.d_to   is null or (case prm.df when 'due' then v.due_date when 'closed' then v.closed_on else v.raised_date end) <= prm.d_to)
   ),
-  att(key, label, task_code, title, assignee_code, figure, rn, cnt) as (
-    select k, k, task_code, title, assignee_code, figure, row_number() over (partition by k order by o), count(*) over (partition by k)
+  att(key, task_id, task_code, title, assignee_code, figure, rn, cnt) as (
+    select k, task_id, task_code, title, assignee_code, figure, row_number() over (partition by k order by o), count(*) over (partition by k)
       from (
-        select 'overdue' k, task_code, title, assignee_code, (public.today_pk() - due_date)::text figure, due_date::text o from d where flag = 'Overdue'
-        union all select 'dueSoon', task_code, title, assignee_code, flag, due_date::text from d where flag = 'Due This Week'
-        union all select 'highOpen', task_code, title, assignee_code, flag, task_code from d where state = 'Open' and priority_rank = 1
-        union all select 'noDue', task_code, title, assignee_code, days_open::text, lpad((100000 - days_open)::text, 6, '0') from d where flag = 'Set Due Date'
-        union all select 'stale', task_code, title, assignee_code, null, coalesce(latest_update_at, created_at)::text from d where is_stale
-        union all select 'longPending', task_code, title, assignee_code, days_open::text, lpad((100000 - days_open)::text, 6, '0') from d where is_long_pending
-      ) u(k, task_code, title, assignee_code, figure, o)
+        select 'overdue' k, id, task_code, title, assignee_code, (public.today_pk() - due_date)::text || 'd overdue' figure, due_date::text o from d where flag = 'Overdue'
+        union all select 'dueSoon', id, task_code, title, assignee_code,
+                         case when due_date = public.today_pk() then 'due today' else 'due ' || to_char(due_date, 'DD-MM') end, due_date::text from d where flag = 'Due This Week'
+        union all select 'highOpen', id, task_code, title, assignee_code, flag, task_code from d where state = 'Open' and priority_rank = 1
+        union all select 'noDue', id, task_code, title, assignee_code, days_open::text || 'd open', lpad((100000 - days_open)::text, 6, '0') from d where flag = 'Set Due Date'
+        union all select 'stale', id, task_code, title, assignee_code,
+                         (public.today_pk() - (coalesce(latest_update_at, created_at) at time zone 'Asia/Karachi')::date)::text || 'd quiet', coalesce(latest_update_at, created_at)::text from d where is_stale
+        union all select 'longPending', id, task_code, title, assignee_code, days_open::text || 'd open', lpad((100000 - days_open)::text, 6, '0') from d where is_long_pending
+      ) u(k, task_id, task_code, title, assignee_code, figure, o)
   )
   select jsonb_build_object(
     'kpis', (select jsonb_build_object(
@@ -498,7 +501,7 @@ returns jsonb language sql stable security invoker set search_path = public as $
         left join d on d.state = 'Open' and d.responsibility_group = g.grp group by g.grp) a),
     'attention', (select coalesce(jsonb_object_agg(k, jsonb_build_object('count', cnt, 'items', items)), '{}') from (
       select key as k, max(cnt) as cnt,
-             jsonb_agg(jsonb_build_object('code', task_code, 'title', title, 'assignee', assignee_code, 'figure', figure) order by rn) filter (where rn <= 5) as items
+             jsonb_agg(jsonb_build_object('id', task_id, 'code', task_code, 'title', title, 'assignee', assignee_code, 'figure', figure) order by rn) filter (where rn <= 5) as items
         from att group by key) x)
   );
 $$;

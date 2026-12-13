@@ -2,6 +2,8 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import type { Backend, LookupTable, Lookups } from "./backend";
 import { addDays, todayPK } from "./dates";
+import type { AttentionGroup, DashboardData, DashFilters } from "./queries";
+import { BANDS, GROUPS } from "./types";
 import { buildSummary, type ImportPlan } from "./importer";
 import { RuleError, type DB, type FeedItem } from "./store";
 import type {
@@ -207,6 +209,95 @@ async function audit(
 export const supabaseBackend: Backend = {
   mode: "supabase",
   lookups: cachedLookups,
+
+  /** Dashboard: ONE database call (`dashboard_data`), mapped to the same shape the screen already uses. */
+  async dashboard(_scope, f: DashFilters): Promise<DashboardData> {
+    const lk = await cachedLookups();
+    const r = await sb.rpc("dashboard_data", {
+      p: {
+        company: f.companyId ?? null,
+        assignee: f.assigneeId ?? null,
+        category: f.categoryId ?? null,
+        priority: f.priorityId ?? null,
+        statuses: f.statusIds ?? [],
+        date_field: f.dateField ?? "raised",
+        from: f.from ?? null,
+        to: f.to ?? null,
+      },
+    });
+    if (r.error) throw new RuleError(friendly(r.error));
+    const d = r.data as {
+      kpis: DashboardData["kpis"];
+      categories: { id: string; open: number; closed: number }[];
+      ageing: Record<string, number | string>[];
+      attention: Record<
+        string,
+        {
+          count: number;
+          items: { id: string; code: string; title: string; assignee: string; figure: string }[];
+        }
+      >;
+    };
+    const categories = lk.categories
+      .filter((c) => c.is_active)
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .map((c) => {
+        const x = d.categories.find((y) => y.id === c.id);
+        const open = Number(x?.open ?? 0),
+          closed = Number(x?.closed ?? 0);
+        return { category: c, open, closed, total: open + closed };
+      });
+    const rows = GROUPS.map((g) => {
+      const x = d.ageing.find((y) => y.group === g) ?? {};
+      const bands = Object.fromEntries(BANDS.map((b) => [b.key, Number(x[b.key] ?? 0)])) as Record<
+        (typeof BANDS)[number]["key"],
+        number
+      >;
+      return { group: g as string, bands, total: Number(x.total ?? 0) };
+    });
+    const total = {
+      group: "Total",
+      bands: Object.fromEntries(
+        BANDS.map((b) => [b.key, rows.reduce((a, r2) => a + r2.bands[b.key], 0)]),
+      ) as (typeof rows)[number]["bands"],
+      total: rows.reduce((a, r2) => a + r2.total, 0),
+    };
+    const s = lk.settings;
+    const att = (key: string, rpcKey: string, label: string): AttentionGroup => {
+      const g = d.attention?.[rpcKey] ?? { count: 0, items: [] };
+      const figures = new Map(g.items.map((i) => [i.code, i.figure]));
+      return {
+        key,
+        label,
+        count: Number(g.count),
+        items: g.items.map((i) => ({
+          id: i.id,
+          task_code: i.code,
+          title: i.title,
+          assignee_code: i.assignee,
+          assignee_name:
+            lk.members.find((m) => m.short_code === i.assignee)?.full_name ?? i.assignee,
+        })) as unknown as TaskView[],
+        figure: (t) => figures.get(t.task_code) ?? "",
+      };
+    };
+    return {
+      kpis: Object.fromEntries(
+        Object.entries(d.kpis).map(([k, v]) => [k, Number(v)]),
+      ) as DashboardData["kpis"],
+      categories,
+      ageing: [...rows, total] as DashboardData["ageing"],
+      attention: [
+        att("overdue", "overdue", "Overdue"),
+        att("soon", "dueSoon", `Due within ${s.due_soon_days} days`),
+        att("high", "highOpen", "High-priority open"),
+        att("nodue", "noDue", "No due date"),
+        att("stale", "stale", `No update in ${s.stale_update_days}+ days`),
+        att("long", "longPending", `Open longer than ${s.long_pending_days} days`),
+      ],
+      today: todayPK(),
+    };
+  },
 
   async listTasks(_scope, f, o) {
     const lk = await cachedLookups();

@@ -80,7 +80,8 @@ export function useDashboard(f: Q.DashFilters) {
   const { scope, be, k, on } = useBe();
   return useQuery({
     queryKey: [DATA, "dash", ...k, f],
-    queryFn: async () => Q.dashboard(await ctxFor(qc, be, scope!, k), f),
+    queryFn: async () =>
+      be.dashboard ? be.dashboard(scope!, f) : Q.dashboard(await ctxFor(qc, be, scope!, k), f),
     enabled: on,
     placeholderData: keepPreviousData,
   });

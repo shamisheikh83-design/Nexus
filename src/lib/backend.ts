@@ -1,6 +1,6 @@
 import type { FeedItem, NewTaskInput, TaskPatch, UpdateOpts } from "./store";
 import type { ImportPlan } from "./importer";
-import type { Lookups } from "./queries";
+import type { DashboardData, DashFilters, Lookups } from "./queries";
 import type { AuditEntry, ImportSummary, Scope, SortKey, TaskFilters, TaskView } from "./types";
 
 export type { Lookups };
@@ -22,6 +22,8 @@ export interface Backend {
     o: { sort: SortKey; dir: "asc" | "desc"; page: number; pageSize: number },
   ): Promise<{ rows: TaskView[]; total: number; page: number; pageSize: number }>;
   getTask(scope: Scope, code: string): Promise<TaskView | null>;
+  /** One-call aggregate for the dashboard (the Supabase backend runs the `dashboard_data` RPC). Absent = compute from allViews. */
+  dashboard?(scope: Scope, f: DashFilters): Promise<DashboardData>;
   /** Every task the user may see; aggregates (dashboard, calendar, reports) are computed from this. */
   allViews(scope: Scope): Promise<TaskView[]>;
   feed(scope: Scope, taskId?: string): Promise<FeedItem[]>;

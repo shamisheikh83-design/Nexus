@@ -208,6 +208,14 @@ d("supabase backend (against a real database)", () => {
     expect((await be.audit(admin)).length).toBeGreaterThan(0);
   });
 
+  it("rolls task codes over from T-999 to T-1000 (and keeps counting)", async () => {
+    await be.saveSettings(admin, { next_task_number: 999 });
+    const a = await be.createTask(admin, input({ title: "Rollover a" }), {});
+    const b = await be.createTask(admin, input({ title: "Rollover b" }), {});
+    const c = await be.createTask(admin, input({ title: "Rollover c" }), {});
+    expect([a.task_code, b.task_code, c.task_code]).toEqual(["T-999", "T-1000", "T-1001"]);
+  });
+
   it("imports in one transaction and creates nothing the second time", async () => {
     const { buildPlan, autoMatch, TASK_FIELDS, HISTORY_FIELDS, parseWorkbook } =
       await import("./importer");
@@ -296,5 +304,125 @@ d("supabase backend (against a real database)", () => {
     const s2 = await run();
     expect(s2.imported).toBe(0);
     expect((await be.allViews(admin)).length).toBe(total);
+  });
+
+  it("acceptance 10-12: dashboard RPC numbers equal the lists they open; category page parity; user scoping", async () => {
+    const { categoryStats, dashToTaskFilters } = await import("./queries");
+    const { addDays, todayPK } = await import("./dates");
+    const day = (n: number) => addDays(todayPK(), n);
+    const sm = lk.members.find((m) => m.short_code === "SM")!;
+    const cats = lk.categories;
+    const seed = [
+      { due: day(-3), who: admin.memberId, cat: 0, pri: 0 },
+      { due: day(-9), who: sm.id, cat: 1, pri: 1 },
+      { due: day(0), who: admin.memberId, cat: 0, pri: 2 },
+      { due: day(5), who: sm.id, cat: 2, pri: 0 },
+      { due: day(30), who: user.memberId, cat: 2, pri: 1 },
+      { due: null, who: admin.memberId, cat: 3, pri: 2 },
+      { due: null, who: user.memberId, cat: 0, pri: 0 },
+    ];
+    const made = [];
+    for (const [i, x] of seed.entries()) {
+      // an overdue task needs a raised date before its due date
+      made.push(
+        await be.createTask(
+          admin,
+          input({
+            title: `Parity ${i}`,
+            assigned_to_id: x.who,
+            category_id: cats[x.cat]!.id,
+            priority_id: lk.priorities[x.pri]!.id,
+            due_date: x.due ?? null,
+            raised_date: x.due && x.due < day(0) ? day(-20) : undefined,
+          }),
+          {},
+        ),
+      );
+    }
+    await be.updateTask(admin, made[3]!.id, { status_id: key("completed") });
+    await be.updateTask(admin, made[4]!.id, { status_id: key("cancelled") }, { reason: "parity" });
+
+    const f = {};
+    const dash = await be.dashboard!(admin, f);
+    const count = async (filters: object) =>
+      (
+        await be.listTasks(admin, filters as never, {
+          sort: "default",
+          dir: "asc",
+          page: 1,
+          pageSize: 1,
+        })
+      ).total;
+    const high = lk.priorities.find((p) => p.rank === 1)!.id;
+    const kpiLists: [keyof typeof dash.kpis, object][] = [
+      ["open", { state: "open" }],
+      ["ehtisham", { state: "open", group: "Ehtisham" }],
+      ["munir", { state: "open", group: "Sir Munir" }],
+      ["others", { state: "open", group: "Others" }],
+      ["overdue", { state: "open", flag: "Overdue" }],
+      ["noDue", { state: "open", flag: "Set Due Date" }],
+      ["closed30", { state: "closed", closedWithinDays: 30 }],
+      ["closedAll", { state: "closed" }],
+    ];
+    for (const [k, filters] of kpiLists)
+      expect(await count(filters), `KPI ${k}`).toBe(dash.kpis[k]);
+    expect(dash.kpis.open).toBeGreaterThanOrEqual(5);
+    for (const row of dash.ageing) {
+      const g = row.group === "Total" ? undefined : row.group;
+      for (const [b, n] of Object.entries(row.bands))
+        expect(await count({ state: "open", group: g, band: b }), `ageing ${row.group} ${b}`).toBe(
+          n,
+        );
+      expect(await count({ state: "open", group: g }), `ageing ${row.group} total`).toBe(row.total);
+    }
+    for (const c of dash.categories) {
+      expect(await count({ state: "open", categoryId: c.category.id })).toBe(c.open);
+      expect(await count({ state: "closed", categoryId: c.category.id })).toBe(c.closed);
+    }
+    const att = Object.fromEntries(dash.attention.map((g) => [g.key, g.count]));
+    expect(await count({ state: "open", flag: "Overdue" })).toBe(att.overdue);
+    expect(await count({ state: "open", flag: "Due This Week" })).toBe(att.soon);
+    expect(await count({ state: "open", priorityId: high })).toBe(att.high);
+    expect(await count({ state: "open", flag: "Set Due Date" })).toBe(att.nodue);
+    expect(await count({ state: "open", stale: true })).toBe(att.stale);
+    expect(await count({ state: "open", longPending: true })).toBe(att.long);
+    expect(dash.attention.find((g) => g.key === "overdue")!.items.length).toBeGreaterThan(0);
+
+    // dashboard filters carry through to the same list
+    const filtered = await be.dashboard!(admin, { assigneeId: sm.id, categoryId: cats[1]!.id });
+    expect(
+      await count({
+        ...dashToTaskFilters({ assigneeId: sm.id, categoryId: cats[1]!.id }),
+        state: "open",
+      }),
+    ).toBe(filtered.kpis.open);
+
+    // 11: category page stats equal the All Tasks list filtered to that category
+    const views = await be.allViews(admin);
+    for (const c of cats) {
+      const st = categoryStats({ views, d: lk, today: todayPK() }, c.id);
+      expect(await count({ state: "open", categoryId: c.id })).toBe(st.open);
+      expect(await count({ state: "open", flag: "Overdue", categoryId: c.id })).toBe(st.overdue);
+      expect(await count({ state: "closed", categoryId: c.id })).toBe(st.closed);
+      expect(await count({ state: "open", group: "Ehtisham", categoryId: c.id })).toBe(st.ehtisham);
+      expect(await count({ state: "open", group: "notEhtisham", categoryId: c.id })).toBe(
+        st.others,
+      );
+    }
+
+    // 12: a user-role account sees only its own tasks, in the dashboard too
+    as(USER);
+    const mine = (
+      await be.listTasks(
+        user,
+        { state: "open" },
+        { sort: "default", dir: "asc", page: 1, pageSize: 100 },
+      )
+    ).rows;
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((t) => t.assigned_to_id === user.memberId)).toBe(true);
+    const udash = await be.dashboard!(user, {});
+    expect(udash.kpis.open).toBe(mine.length);
+    as(ADMIN);
   });
 });
