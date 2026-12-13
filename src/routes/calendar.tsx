@@ -212,7 +212,7 @@ function CalendarPage() {
                     key={d}
                     className={cn(
                       "min-h-[84px] border-b border-r p-1 last:border-r-0 md:min-h-[110px]",
-                      view === "week" && "min-h-[260px]",
+                      view === "week" && "md:min-h-[260px]",
                       out && "bg-light-grey/50",
                       d === today && "bg-soft-blue/60",
                     )}

@@ -64,7 +64,10 @@ export function TimelineItem({ e, showTask }: { e: FeedItem; showTask?: boolean 
           <span className={cn("font-medium text-navy")}>
             {e.kind === "update"
               ? "Progress update"
-              : e.field_name && e.old_value !== null
+              : e.field_name &&
+                  e.old_value !== null &&
+                  e.event_type !== "closed" &&
+                  e.event_type !== "reopened"
                 ? e.field_name
                 : labelFor(e.event_type)}
           </span>

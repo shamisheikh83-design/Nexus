@@ -37,6 +37,13 @@ const BLUE = "#4388d6",
   RED = "#d9534f",
   AMBER = "#d99a35",
   GREY = "#8792a2";
+const SERIES_NAME: Record<string, string> = {
+  open: "Open",
+  closed: "Closed",
+  overdue: "Overdue",
+  closedInPeriod: "Closed in period",
+  raised: "Raised",
+};
 const axis = { fontSize: 12, fill: "#344b68" };
 
 function Card({
@@ -126,21 +133,32 @@ const Bars = ({
         horizontal={!horizontal}
         vertical={!!horizontal}
       />
-      {horizontal ? (
-        <>
-          <XAxis type="number" tick={axis} allowDecimals={false} />
-          <YAxis type="category" dataKey="name" tick={axis} width={140} />
-        </>
-      ) : (
-        <>
-          <XAxis dataKey="label" tick={axis} />
-          <YAxis tick={axis} allowDecimals={false} />
-        </>
+      {/* Recharts only reads axes that are direct children of the chart (not inside a fragment) */}
+      {horizontal && <XAxis type="number" tick={axis} allowDecimals={false} />}
+      {horizontal && <YAxis type="category" dataKey="name" tick={axis} width={150} />}
+      {!horizontal && (
+        <XAxis
+          dataKey="label"
+          tick={{ ...axis, fontSize: 11 }}
+          interval={0}
+          angle={-35}
+          textAnchor="end"
+          height={52}
+          tickFormatter={(v: string) => String(v).replace(/-20(\d\d)$/, "-$1")}
+        />
       )}
+      {!horizontal && <YAxis tick={axis} allowDecimals={false} />}
       <Tooltip cursor={{ fill: "#eef1f5" }} />
       <Legend wrapperStyle={{ fontSize: 12 }} />
       {keys.map((k, i) => (
-        <Bar key={k} dataKey={k} fill={colors[i]} radius={3} isAnimationActive={false}>
+        <Bar
+          key={k}
+          dataKey={k}
+          name={SERIES_NAME[k] ?? k}
+          fill={colors[i]}
+          radius={3}
+          isAnimationActive={false}
+        >
           <LabelList
             dataKey={k}
             position={horizontal ? "right" : "top"}
@@ -205,12 +223,21 @@ function Reports() {
           id: "r2",
           title: "Category-wise distribution",
           head: ["Category", "Open", "Closed", "Total"],
+          legend: [
+            { name: "Open", color: BLUE },
+            { name: "Closed", color: GREEN },
+          ],
           body: d.byCategory.map((r) => [r.name, r.open, r.closed, r.open + r.closed]),
         },
         {
           id: "r3",
           title: "Assignee-wise workload",
           head: ["Assigned To", "Open", "Overdue", "Closed in period"],
+          legend: [
+            { name: "Open", color: BLUE },
+            { name: "Overdue", color: RED },
+            { name: "Closed in period", color: GREEN },
+          ],
           body: d.byAssignee.map((r) => [r.name, r.open, r.overdue, r.closedInPeriod]),
         },
         {
@@ -249,12 +276,20 @@ function Reports() {
           id: "r7",
           title: "Monthly closure report (last 12 months)",
           head: ["Month", "Raised", "Closed"],
+          legend: [
+            { name: "Raised", color: BLUE },
+            { name: "Closed", color: GREEN },
+          ],
           body: d.months.map((m) => [m.label, m.raised, m.closed]),
         },
         {
           id: "r8",
           title: "Company-wise distribution",
           head: ["Company", "Open", "Closed", "Total"],
+          legend: [
+            { name: "Open", color: BLUE },
+            { name: "Closed", color: GREEN },
+          ],
           body: d.byCompany.map((r) => [r.name, r.open, r.closed, r.open + r.closed]),
         },
       ]

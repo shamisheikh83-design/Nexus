@@ -8,6 +8,8 @@ export interface ReportTable {
   title: string;
   head: string[];
   body: (string | number)[][];
+  /** colour key for multi-series charts (the on-screen legend is HTML, so the PDF draws its own) */
+  legend?: { name: string; color: string }[];
 }
 
 export function exportReportsXlsx(tables: ReportTable[], filters: string[], fileName: string) {
@@ -89,7 +91,25 @@ export function exportReportsPdf(
       const cw = chart.w * ratio;
       const ch = chart.h * ratio;
       doc.addImage(chart.url, "PNG", 14, y, cw, ch);
-      y += ch + 6;
+      y += ch + 3;
+      if (table.legend?.length) {
+        let x = 14;
+        doc.setFontSize(8);
+        for (const l of table.legend) {
+          const hex = l.color.replace("#", "");
+          doc.setFillColor(
+            parseInt(hex.slice(0, 2), 16),
+            parseInt(hex.slice(2, 4), 16),
+            parseInt(hex.slice(4, 6), 16),
+          );
+          doc.rect(x, y - 2.4, 3, 3, "F");
+          doc.setTextColor(52, 75, 104);
+          doc.text(l.name, x + 4.5, y);
+          x += 8 + doc.getTextWidth(l.name);
+        }
+        y += 3;
+      }
+      y += 3;
     }
     autoTable(doc, {
       startY: y,
