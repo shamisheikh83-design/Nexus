@@ -351,7 +351,7 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "rounded-md px-3 py-1 text-[13px] font-medium text-slate max-md:min-h-9",
+            "rounded-md px-3 py-1 text-[13px] font-medium text-slate max-md:min-h-11 max-md:min-w-11",
             value === o.value && "bg-white text-navy shadow-[0_1px_2px_rgba(23,36,58,.1)]",
           )}
         >

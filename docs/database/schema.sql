@@ -150,6 +150,12 @@ create index tasks_search_idx on public.tasks using gin (
   (coalesce(task_code,'') || ' ' || coalesce(title,'') || ' ' || coalesce(details,'') || ' ' ||
    coalesce(latest_update,'') || ' ' || coalesce(mjt_job_id,'') || ' ' || coalesce(legacy_s_no,'')) gin_trgm_ops);
 
+-- Index review: every list/filter/sort the app issues is covered by the indexes above (status, assignee,
+-- category, company, due, raised, closed, deleted, trigram search on code/title/details/update/MJT/old S No).
+-- These cover the remaining lookups: import history matched by Task ID, account linking by email.
+create index tasks_code_lower_idx on public.tasks (lower(task_code));
+create index team_members_email_lower_idx on public.team_members (lower(email));
+
 create table public.task_updates (                       -- append-only progress notes
   id uuid primary key default gen_random_uuid(),
   task_id uuid not null references public.tasks(id),
@@ -184,6 +190,7 @@ create table public.audit_log (
   actor_id uuid references public.team_members(id),
   occurred_at timestamptz not null default now()
 );
+create index audit_log_time_idx on public.audit_log (occurred_at desc);
 create table public.import_batches (
   id uuid primary key default gen_random_uuid(),
   file_name text not null,

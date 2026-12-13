@@ -56,7 +56,7 @@ export function TimelineItem({ e, showTask }: { e: FeedItem; showTask?: boolean 
             <Link
               to="/tasks/$code"
               params={{ code: e.task_code }}
-              className="font-medium text-navy hover:underline"
+              className="font-medium text-navy hover:underline max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center"
             >
               {e.task_code}
             </Link>

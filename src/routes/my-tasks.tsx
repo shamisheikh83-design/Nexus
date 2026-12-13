@@ -27,7 +27,11 @@ function Row({ t }: { t: TaskView }) {
   return (
     <li className="space-y-2 px-3.5 py-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Link to="/tasks/$code" params={{ code: t.task_code }} className="min-w-0 flex-1 basis-60">
+        <Link
+          to="/tasks/$code"
+          params={{ code: t.task_code }}
+          className="min-h-11 min-w-0 flex-1 basis-60 max-md:flex max-md:flex-col max-md:justify-center"
+        >
           <span className="meta font-medium">
             {t.task_code} · {t.category_name}
           </span>
@@ -125,7 +129,7 @@ function MyTasks() {
                   type="button"
                   aria-expanded={!collapsed}
                   onClick={() => setClosed((c) => ({ ...c, [g.key]: !c[g.key] }))}
-                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left hover:bg-light-grey/60"
+                  className="flex min-h-11 w-full items-center gap-2 px-3.5 py-2.5 text-left hover:bg-light-grey/60"
                 >
                   <ChevronDown
                     className={cn(

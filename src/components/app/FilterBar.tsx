@@ -277,7 +277,7 @@ export function FilterChips({
             type="button"
             aria-label={`Remove ${c.label}`}
             onClick={() => onChange(c.clear)}
-            className="rounded p-0.5 hover:bg-white/70 max-md:p-1.5"
+            className="rounded p-0.5 hover:bg-white/70 max-md:-my-2 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center"
           >
             <X className="size-3" />
           </button>

@@ -388,7 +388,7 @@ function Dashboard() {
                             to="/tasks"
                             search={L({ state: "open", group: g, band: b.key }) as never}
                             aria-label={`${row.group}, ${b.label} days: ${row.bands[b.key]}`}
-                            className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50"
+                            className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
                             style={{ backgroundColor: row.bands[b.key] ? TINT[b.key] : undefined }}
                           >
                             {row.bands[b.key]}
@@ -400,7 +400,7 @@ function Dashboard() {
                           to="/tasks"
                           search={L({ state: "open", group: g }) as never}
                           aria-label={`${row.group} total: ${row.total}`}
-                          className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50"
+                          className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
                         >
                           {row.total}
                         </Link>
@@ -417,7 +417,7 @@ function Dashboard() {
           <h2 id="att-h" className="section-title mb-2.5">
             Management attention
           </h2>
-          <div className="grid gap-2.5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
             {(d?.attention ?? []).map((g) => (
               <div key={g.key} className="card-surface p-3.5">
                 <div className="mb-1 flex items-center justify-between">
@@ -431,7 +431,7 @@ function Dashboard() {
                     <Link
                       to="/tasks"
                       search={attentionLink(g.key) as never}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-st-blue hover:underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-st-blue hover:underline max-md:min-h-11 max-md:px-2"
                     >
                       View all
                       <ArrowRight className="size-3" />
@@ -449,7 +449,7 @@ function Dashboard() {
                         <Link
                           to="/tasks/$code"
                           params={{ code: t.task_code }}
-                          className="flex min-h-10 items-center gap-2.5 py-1.5 text-[13px] hover:bg-light-grey/60"
+                          className="flex min-h-10 items-center gap-2.5 py-1.5 text-[13px] hover:bg-light-grey/60 max-md:min-h-11"
                         >
                           <span className="w-14 shrink-0 font-medium text-slate">
                             {t.task_code}

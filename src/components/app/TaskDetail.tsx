@@ -94,7 +94,7 @@ function InlineText({
         onClick={() => setEdit(true)}
         aria-label={`Edit ${label}`}
         className={cn(
-          "group/edit -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-md px-1.5 py-1 text-left hover:bg-light-grey",
+          "group/edit -mx-1.5 flex w-[calc(100%+12px)] items-start gap-2 rounded-md px-1.5 py-1 text-left hover:bg-light-grey max-md:min-h-11",
           className,
         )}
       >
@@ -454,8 +454,12 @@ function Body({ task }: { task: TaskView }) {
       </div>
       <Tabs defaultValue="overview" className="flex min-h-0 flex-1 flex-col">
         <TabsList className="mx-5 mt-3 w-fit bg-light-grey">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          <TabsTrigger value="overview" className="max-md:min-h-11">
+            Overview
+          </TabsTrigger>
+          <TabsTrigger value="timeline" className="max-md:min-h-11">
+            Timeline
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="m-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
           <div className="rounded-lg bg-soft-blue p-3.5">
@@ -505,7 +509,7 @@ function Body({ task }: { task: TaskView }) {
                 <button
                   type="button"
                   aria-label="Change due date"
-                  className="-ml-1.5 rounded-md px-1.5 py-0.5 hover:bg-light-grey"
+                  className="-ml-1.5 rounded-md px-1.5 py-0.5 hover:bg-light-grey max-md:inline-flex max-md:min-h-11 max-md:items-center"
                 >
                   {task.due_date ? (
                     fmtDate(task.due_date)

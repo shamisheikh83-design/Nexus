@@ -310,7 +310,7 @@ export function NewTaskPanel({
               type="button"
               onClick={() => setMore((m) => !m)}
               aria-expanded={more}
-              className="flex w-full items-center justify-between px-3 py-2.5 text-[13px] font-medium text-slate"
+              className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-[13px] font-medium text-slate"
             >
               More details{" "}
               <ChevronDown className={`size-4 transition-transform ${more ? "rotate-180" : ""}`} />

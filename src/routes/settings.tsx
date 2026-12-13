@@ -285,12 +285,13 @@ function LookupTab({ table }: { table: Table }) {
                     </Button>
                   </>
                 )}
-                <Switch
-                  checked={r.is_active !== false}
-                  onCheckedChange={() => toggleActive(r)}
-                  aria-label={`Active: ${r[cfg.nameKey]}`}
-                  className="mx-2"
-                />
+                <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                  <Switch
+                    checked={r.is_active !== false}
+                    onCheckedChange={() => toggleActive(r)}
+                    aria-label={`Active: ${r[cfg.nameKey]}`}
+                  />
+                </label>
                 <Button
                   variant="ghost"
                   size="icon"
@@ -345,7 +346,7 @@ function LookupTab({ table }: { table: Table }) {
                     return (
                       <label
                         key={f.key}
-                        className="flex items-center justify-between gap-3 text-[13px] font-medium text-slate"
+                        className="flex min-h-11 items-center justify-between gap-3 text-[13px] font-medium text-slate"
                       >
                         {f.label}
                         {locked && <span className="meta">locked</span>}

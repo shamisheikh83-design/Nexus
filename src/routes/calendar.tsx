@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { Combobox, FLAG_COLOR, Segmented } from "@/components/app/bits";
 import { PageBody, PageHeader } from "@/components/app/Page";
+import { useIsMobile } from "@/hooks/use-mobile";
 import {
   addDays,
   addMonths,
@@ -34,7 +35,7 @@ function Chip({ t }: { t: TaskView }) {
       params={{ code: t.task_code }}
       title={`${t.task_code} · ${t.title}`}
       className={cn(
-        "block truncate rounded px-1.5 py-0.5 text-[11.5px] font-medium",
+        "block truncate rounded px-1.5 py-0.5 text-[11.5px] font-medium max-md:flex max-md:min-h-11 max-md:items-center max-md:px-3 max-md:text-[13px]",
         t.state === "Closed" && "text-muted-foreground line-through",
       )}
       style={{ backgroundColor: color + "1f", color: t.state === "Closed" ? undefined : color }}
@@ -52,6 +53,8 @@ function CalendarPage() {
   const [who, setWho] = useState("");
   const [cat, setCat] = useState("");
   const [showClosed, setShowClosed] = useState(false);
+  const mobile = useIsMobile();
+  const [picked, setPicked] = useState(today);
 
   const { from, to, days } = useMemo(() => {
     if (view === "month") {
@@ -75,10 +78,12 @@ function CalendarPage() {
     categoryId: cat || undefined,
     showClosed,
   });
-  const step = (dir: number) =>
-    setCursor((c) =>
-      view === "month" ? addMonths(c, dir) : addDays(c, dir * (view === "week" ? 7 : 1)),
-    );
+  const step = (dir: number) => {
+    const next =
+      view === "month" ? addMonths(cursor, dir) : addDays(cursor, dir * (view === "week" ? 7 : 1));
+    setCursor(next);
+    setPicked(next);
+  };
   const title =
     view === "month"
       ? `${MONTH_NAMES[Number(cursor.slice(5, 7)) - 1]} ${cursor.slice(0, 4)}`
@@ -104,7 +109,14 @@ function CalendarPage() {
             >
               <ChevronLeft />
             </Button>
-            <Button variant="outline" onClick={() => setCursor(today)} className="max-md:min-h-11">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCursor(today);
+                setPicked(today);
+              }}
+              className="max-md:min-h-11"
+            >
               Today
             </Button>
             <Button
@@ -153,7 +165,7 @@ function CalendarPage() {
               options={lk.categories.map((c) => ({ value: c.id, label: c.name }))}
             />
           </div>
-          <label className="flex items-center gap-2 text-[13px] text-slate">
+          <label className="flex min-h-11 items-center gap-2 text-[13px] text-slate">
             <Switch checked={showClosed} onCheckedChange={setShowClosed} aria-label="Show closed" />
             Show closed
           </label>
@@ -164,9 +176,9 @@ function CalendarPage() {
             <h3 className="mb-2 text-[13px] font-semibold text-st-red">
               Overdue ({overdue.length})
             </h3>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5 max-md:flex-col max-md:flex-nowrap">
               {overdue.slice(0, 12).map((t) => (
-                <div key={t.id} className="max-w-[260px]">
+                <div key={t.id} className="max-w-[260px] max-md:max-w-none">
                   <Chip t={t} />
                 </div>
               ))}
@@ -177,7 +189,87 @@ function CalendarPage() {
           </section>
         )}
 
-        {view === "day" ? (
+        {mobile && view === "month" ? (
+          <>
+            <div className="card-surface overflow-hidden">
+              <div className="grid grid-cols-7 border-b bg-white text-center text-[12px] font-medium text-slate">
+                {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+                  <div key={d} className="py-2">
+                    {d}
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7">
+                {days.map((d) => {
+                  const items = byDay[d] ?? [];
+                  const out = d.slice(0, 7) !== cursor.slice(0, 7);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      aria-label={`${fmtDate(d)}, ${items.length} task${items.length === 1 ? "" : "s"}`}
+                      aria-pressed={d === picked}
+                      onClick={() => setPicked(d)}
+                      className={cn(
+                        "flex min-h-12 flex-col items-center justify-center gap-1 border-b border-r text-[13px] tnum last:border-r-0",
+                        out && "bg-light-grey/50 text-muted-foreground",
+                        d === today && "font-semibold text-navy",
+                        d === picked && "bg-soft-blue ring-2 ring-inset ring-st-blue/50",
+                      )}
+                    >
+                      {Number(d.slice(8))}
+                      <span className="flex h-1.5 gap-0.5">
+                        {items.slice(0, 3).map((t) => (
+                          <span
+                            key={t.id}
+                            className="size-1.5 rounded-full"
+                            style={{ backgroundColor: FLAG_COLOR[t.flag] }}
+                          />
+                        ))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <section className="card-surface p-3.5" aria-label={`Tasks on ${fmtDate(picked)}`}>
+              <h3 className="mb-2 text-[13px] font-semibold text-navy">{fmtDate(picked)}</h3>
+              {(byDay[picked] ?? []).length ? (
+                <ul className="space-y-1.5">
+                  {byDay[picked]!.map((t) => (
+                    <li key={t.id}>
+                      <Chip t={t} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-3 text-sm text-muted-foreground">Nothing due on this day.</p>
+              )}
+            </section>
+          </>
+        ) : mobile && view === "week" ? (
+          <div className="space-y-2.5">
+            {days.map((d) => (
+              <section
+                key={d}
+                className={cn("card-surface p-3.5", d === today && "ring-1 ring-st-blue/40")}
+              >
+                <h3 className="mb-1.5 text-[13px] font-semibold text-navy">{fmtDate(d)}</h3>
+                {(byDay[d] ?? []).length ? (
+                  <ul className="space-y-1.5">
+                    {byDay[d]!.map((t) => (
+                      <li key={t.id}>
+                        <Chip t={t} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[13px] text-muted-foreground">Nothing due.</p>
+                )}
+              </section>
+            ))}
+          </div>
+        ) : view === "day" ? (
           <section className="card-surface p-3.5">
             {(byDay[cursor] ?? []).length ? (
               <ul className="space-y-1.5">

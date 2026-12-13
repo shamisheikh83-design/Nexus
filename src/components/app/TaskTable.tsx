@@ -76,7 +76,7 @@ export function StatusMenu({ task }: { task: TaskView }) {
         <button
           type="button"
           aria-label={`Change status of ${task.task_code}`}
-          className="rounded-md hover:bg-light-grey"
+          className="rounded-md hover:bg-light-grey max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-1"
           onClick={(e) => e.stopPropagation()}
         >
           <StatusPill name={task.status_name} color={task.status_color} />
@@ -121,7 +121,7 @@ export function PriorityMenu({ task }: { task: TaskView }) {
         <button
           type="button"
           aria-label={`Change priority of ${task.task_code}`}
-          className="rounded-md hover:bg-light-grey"
+          className="rounded-md hover:bg-light-grey max-md:inline-flex max-md:min-h-11 max-md:items-center max-md:px-1"
           onClick={(e) => e.stopPropagation()}
         >
           <PriorityBadge name={task.priority_name} color={task.priority_color} />
@@ -157,7 +157,7 @@ export function DueMenu({ task }: { task: TaskView }) {
         type="button"
         aria-label={`Change due date of ${task.task_code}`}
         onClick={(e) => e.stopPropagation()}
-        className="rounded-md px-1 py-0.5 text-left hover:bg-light-grey"
+        className="rounded-md px-1 py-0.5 text-left hover:bg-light-grey max-md:inline-flex max-md:min-h-11 max-md:items-center"
       >
         {task.due_date ? (
           fmtDate(task.due_date)
@@ -178,7 +178,7 @@ export function RowMenu({ task }: { task: TaskView }) {
           variant="ghost"
           size="icon"
           aria-label={`Actions for ${task.task_code}`}
-          className="size-8 opacity-60 hover:opacity-100 group-hover:opacity-100 max-md:size-11"
+          className="size-8 shrink-0 opacity-60 hover:opacity-100 group-hover:opacity-100 max-md:size-11"
           onClick={(e) => e.stopPropagation()}
         >
           <MoreHorizontal />

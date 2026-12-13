@@ -60,7 +60,7 @@ function Card({
   chartRef: (el: HTMLDivElement | null) => void;
 }) {
   return (
-    <section aria-labelledby={id} className="card-surface p-4" data-report={id}>
+    <section aria-labelledby={id} className="card-surface min-w-0 p-4" data-report={id}>
       <h2 id={id} className="section-title mb-3">
         {title}
       </h2>
@@ -410,7 +410,7 @@ function Reports() {
             <EmptyState text="No tasks match these filters." />
           </div>
         ) : (
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card
               id="r1"
               title="Open vs Closed"
@@ -473,7 +473,7 @@ function Reports() {
               chartRef={ref("r5")}
               chart={null}
             />
-            <section className="card-surface p-4">
+            <section className="card-surface min-w-0 p-4">
               <h2 className="section-title mb-3">Ageing report</h2>
               <div className="overflow-x-auto mb-4">
                 <table className="w-full min-w-[420px] border-collapse text-[13px]">
