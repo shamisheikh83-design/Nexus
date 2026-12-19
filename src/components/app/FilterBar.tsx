@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/sheet";
 import { fmtDate } from "@/lib/dates";
 import { ALL_COLUMNS, useLookups, type Prefs } from "@/lib/session";
-import { FLAGS, GROUPS, type TaskFilters } from "@/lib/types";
+import { FLAGS, type TaskFilters } from "@/lib/types";
 import { COLUMN_DEFS } from "./TaskTable";
 import { Combobox, DateField, Field, Segmented } from "./bits";
 
@@ -227,10 +227,13 @@ export function FilterChips({
       clear: { priorityId: undefined },
     });
   if (f.flag) chips.push({ label: `Flag: ${f.flag}`, clear: { flag: undefined } });
-  if (f.group)
+  if (f.responsibleToId)
     chips.push({
-      label: f.group === "notEhtisham" ? "Group: not Ehtisham" : `Group: ${f.group}`,
-      clear: { group: undefined },
+      label:
+        f.responsibleToId === "none"
+          ? "Responsible to: not set"
+          : `Responsible to: ${nm(lk.allMembers, f.responsibleToId)}`,
+      clear: { responsibleToId: undefined },
     });
   if (f.band)
     chips.push({ label: `Age: ${f.band.replace("-", "–")} days`, clear: { band: undefined } });
@@ -442,4 +445,3 @@ export function FilterBar({
     </div>
   );
 }
-export { GROUPS };

@@ -1,11 +1,10 @@
 import { addDays, addMonths, endOfMonth, startOfMonth, todayPK, monthLabel } from "./dates";
 import { allViews, getDB, matchesFilters, sortViews, defaultSort } from "./store";
-import { BANDS, GROUPS } from "./types";
+import { BANDS } from "./types";
 import type {
   BandKey,
   Category,
   Company,
-  Group,
   Member,
   Priority,
   Scope,
@@ -29,8 +28,38 @@ export interface Ctx {
   views: TaskView[];
   d: Lookups;
   today: string;
+  /** the signed-in team member (for "assigned to me") */
+  me?: string;
+}
+
+export interface AgeingRow {
+  group: string;
+  /** the team member the rows are responsible to; null = not set; absent on the Total row */
+  groupId?: string | null;
+  bands: Record<BandKey, number>;
+  total: number;
+}
+/** Open tasks by days since raised, one row per person others are responsible to, then "Not set", then Total. */
+export function ageingRows(members: Member[], open: TaskView[]): AgeingRow[] {
+  const bandsOf = (rows: TaskView[]) =>
+    Object.fromEntries(
+      BANDS.map((b) => [b.key, rows.filter((t) => t.ageing_band === b.key).length]),
+    ) as Record<BandKey, number>;
+  const targets = members
+    .filter((m) => m.is_active && members.some((x) => x.is_active && x.responsible_to_id === m.id))
+    .sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const out: AgeingRow[] = targets.map((m) => {
+    const rows = open.filter((t) => t.responsible_to_id === m.id);
+    return { group: m.full_name, groupId: m.id, bands: bandsOf(rows), total: rows.length };
+  });
+  const none = open.filter((t) => !t.responsible_to_id);
+  if (none.length || !out.length)
+    out.push({ group: "Not set", groupId: null, bands: bandsOf(none), total: none.length });
+  out.push({ group: "Total", bands: bandsOf(open), total: open.length });
+  return out;
 }
 export const localCtx = (scope: Scope): Ctx => ({
+  me: scope.memberId,
   views: allViews(scope),
   d: getDB(),
   today: todayPK(),
@@ -86,9 +115,7 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
   const within30 = closed.filter((t) => t.closed_on! >= addDays(today, -30));
   const kpis = {
     open: open.length,
-    ehtisham: open.filter((t) => t.responsibility_group === "Ehtisham").length,
-    munir: open.filter((t) => t.responsibility_group === "Sir Munir").length,
-    others: open.filter((t) => t.responsibility_group === "Others").length,
+    mine: open.filter((t) => t.assigned_to_id === ctx.me).length,
     overdue: open.filter((t) => t.flag === "Overdue").length,
     noDue: open.filter((t) => t.flag === "Set Due Date").length,
     closed30: within30.length,
@@ -102,13 +129,7 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
       const cl = closed.filter((t) => t.category_id === c.id).length;
       return { category: c, open: o, closed: cl, total: o + cl };
     });
-  const ageing = [...GROUPS, "Total" as const].map((g) => {
-    const rows = g === "Total" ? open : open.filter((t) => t.responsibility_group === g);
-    const bands = Object.fromEntries(
-      BANDS.map((b) => [b.key, rows.filter((t) => t.ageing_band === b.key).length]),
-    ) as Record<BandKey, number>;
-    return { group: g, bands, total: rows.length };
-  });
+  const ageing = ageingRows(d.members, open);
   const sorted = (rows: TaskView[], cmp: (a: TaskView, b: TaskView) => number) =>
     [...rows].sort(cmp);
   const mk = (
@@ -187,8 +208,6 @@ export function categoryStats(ctx: Ctx, categoryId: string) {
     open: open.length,
     overdue: open.filter((t) => t.flag === "Overdue").length,
     closed: rows.length - open.length,
-    ehtisham: open.filter((t) => t.responsibility_group === "Ehtisham").length,
-    others: open.filter((t) => t.responsibility_group !== "Ehtisham").length,
   };
 }
 export function categoryOpenCounts(ctx: Ctx) {
@@ -320,16 +339,7 @@ export function reportData(ctx: Ctx, f: ReportFilters) {
     "due",
     "asc",
   );
-  const ageing = ["Ehtisham", "Sir Munir", "Others", "Total"].map((g) => {
-    const set = g === "Total" ? open : open.filter((t) => t.responsibility_group === g);
-    return {
-      group: g as Group | "Total",
-      bands: Object.fromEntries(
-        BANDS.map((b) => [b.key, set.filter((t) => t.ageing_band === b.key).length]),
-      ) as Record<BandKey, number>,
-      total: set.length,
-    };
-  });
+  const ageing = ageingRows(d.members, open);
   const ageingDetail = [...open].sort((a, b) => b.days_open - a.days_open);
 
   const months: { key: string; label: string; raised: number; closed: number }[] = [];

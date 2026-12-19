@@ -9,7 +9,7 @@ import { DashboardGrid, type DashCardDef } from "@/components/app/DashboardGrid"
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { dashFromSearch, dashLink, parseDashSearch, type DashSearch } from "@/lib/filters";
 import { useDashboard } from "@/lib/hooks";
-import { usePrefs, useLookups } from "@/lib/session";
+import { usePrefs, useLookups, useSession } from "@/lib/session";
 import {
   DEFAULT_STYLE,
   defaultOrder,
@@ -21,7 +21,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "@/lib/icons";
 import type { DashFilters } from "@/lib/queries";
-import { BANDS, type BandKey, type Group } from "@/lib/types";
+import { BANDS, type BandKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -202,25 +202,11 @@ const KPI_DEFS = [
     filter: { state: "open" },
   },
   {
-    id: "kpi:ehtisham",
-    label: "Assigned to Ehtisham",
-    key: "ehtisham",
+    id: "kpi:mine",
+    label: "My Open Tasks",
+    key: "mine",
     accent: "#344b68",
-    filter: { state: "open", group: "Ehtisham" },
-  },
-  {
-    id: "kpi:munir",
-    label: "Assigned to Sir Munir",
-    key: "munir",
-    accent: "#344b68",
-    filter: { state: "open", group: "Sir Munir" },
-  },
-  {
-    id: "kpi:others",
-    label: "Assigned to Others",
-    key: "others",
-    accent: "#8792a2",
-    filter: { state: "open", group: "Others" },
+    filter: { state: "open" },
   },
   {
     id: "kpi:overdue",
@@ -267,6 +253,7 @@ function Dashboard() {
   const q = useDashboard(df);
   const d = q.data;
   const lk = useLookups();
+  const { member } = useSession();
   const [prefs, setPrefs] = usePrefs();
   // edit mode is entered from Settings > Appearance (?edit=1) and left with "Done"
   const editing = !!s.edit;
@@ -299,7 +286,12 @@ function Dashboard() {
         content: (
           <Link
             to="/tasks"
-            search={L(k.filter as Parameters<typeof dashLink>[1]) as never}
+            search={
+              L({
+                ...(k.filter as Parameters<typeof dashLink>[1]),
+                ...(k.key === "mine" ? { assigneeId: member?.id } : {}),
+              }) as never
+            }
             className="block h-full rounded-[inherit] px-3.5 py-3 hover:bg-foreground/[.05]"
             aria-label={`${k.label}: ${value ?? "…"}`}
           >
@@ -383,7 +375,7 @@ function Dashboard() {
               <thead>
                 <tr className="text-left text-[12px] text-slate">
                   <th className="py-2 pr-3 font-medium" scope="col">
-                    Group
+                    Responsible to
                   </th>
                   {BANDS.map((b) => (
                     <th key={b.key} scope="col" className="px-2 py-2 text-right font-medium">
@@ -397,7 +389,7 @@ function Dashboard() {
               </thead>
               <tbody>
                 {(d?.ageing ?? []).map((row) => {
-                  const g = row.group === "Total" ? undefined : (row.group as Group);
+                  const g = row.group === "Total" ? undefined : (row.groupId ?? "none");
                   return (
                     <tr
                       key={row.group}
@@ -410,9 +402,9 @@ function Dashboard() {
                         <td key={b.key} className="p-0.5 text-right">
                           <Link
                             to="/tasks"
-                            search={L({ state: "open", group: g, band: b.key }) as never}
+                            search={L({ state: "open", responsibleToId: g, band: b.key }) as never}
                             aria-label={`${row.group}, ${b.label} days: ${row.bands[b.key]}`}
-                            className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
+                            className="block min-w-11 rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
                             style={{
                               backgroundColor: row.bands[b.key] ? TINT[b.key] : undefined,
                               color: row.bands[b.key] && TINT[b.key] ? "var(--navy)" : undefined,
@@ -425,9 +417,9 @@ function Dashboard() {
                       <td className="p-0.5 text-right">
                         <Link
                           to="/tasks"
-                          search={L({ state: "open", group: g }) as never}
+                          search={L({ state: "open", responsibleToId: g }) as never}
                           aria-label={`${row.group} total: ${row.total}`}
-                          className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
+                          className="block min-w-11 rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
                         >
                           {row.total}
                         </Link>

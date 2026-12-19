@@ -8,7 +8,6 @@ import type {
   Company,
   EventType,
   Flag,
-  Group,
   ImportBatch,
   Member,
   Priority,
@@ -105,7 +104,7 @@ export function seed(): DB {
     is_active: true,
     system_key: key,
   });
-  const m = (full_name: string, short_code: string, group: Group): Member => ({
+  const m = (full_name: string, short_code: string): Member => ({
     id: uid(),
     full_name,
     short_code,
@@ -113,10 +112,10 @@ export function seed(): DB {
     user_id: uid(),
     role: "director",
     access: "super_user",
-    responsibility_group: group,
+    responsible_to_id: null,
     is_active: true,
   });
-  const members = [m("Ehtisham", "EHT", "Ehtisham"), m("Sir Munir", "SM", "Sir Munir")];
+  const members = [m("Ehtisham", "EHT"), m("Sir Munir", "SM")];
   return {
     version: 1,
     companies: [co],
@@ -280,7 +279,9 @@ export function enrich(t: Task, d: DB = getDB(), today = todayPK()): TaskView {
     days_open,
     flag,
     ageing_band: closed ? null : bandFor(days_open),
-    responsibility_group: who?.responsibility_group ?? "Others",
+    responsible_to_id: who?.responsible_to_id ?? null,
+    responsible_to_name:
+      (who?.responsible_to_id && byId(getDB().members, who.responsible_to_id)?.full_name) || null,
     is_stale,
     is_long_pending,
     sort_rank,
@@ -755,9 +756,9 @@ export function matchesFilters(t: TaskView, f: TaskFilters, today = todayPK()): 
   if (f.assigneeId && t.assigned_to_id !== f.assigneeId) return false;
   if (f.priorityId && t.priority_id !== f.priorityId) return false;
   if (f.flag && t.flag !== f.flag) return false;
-  if (f.group === "notEhtisham") {
-    if (t.responsibility_group === "Ehtisham") return false;
-  } else if (f.group && t.responsibility_group !== f.group) return false;
+  if (f.responsibleToId === "none") {
+    if (t.responsible_to_id) return false;
+  } else if (f.responsibleToId && t.responsible_to_id !== f.responsibleToId) return false;
   if (f.band && t.ageing_band !== f.band) return false;
   if (f.stale && !t.is_stale) return false;
   if (f.longPending && !t.is_long_pending) return false;
@@ -980,7 +981,7 @@ export function saveLookup<T extends { id: string }>(
     if (table === "statuses") (saved as unknown as Status).system_key = null;
     if (table === "members") {
       const m = saved as unknown as Member;
-      m.responsibility_group = m.responsibility_group ?? "Others";
+      m.responsible_to_id = m.responsible_to_id ?? null;
       m.role = m.role ?? "user";
       m.access = m.access ?? "member";
       m.user_id = m.user_id ?? null;

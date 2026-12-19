@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { addDays, todayPK } from "./dates";
 import type { DashFilters } from "./queries";
-import type { BandKey, Flag, Group, SortKey, TaskFilters } from "./types";
+import type { BandKey, Flag, SortKey, TaskFilters } from "./types";
 
 const str = z
   .any()
@@ -28,7 +28,7 @@ export const listSearchSchema = z.object({
   who: str,
   pri: str,
   flag: str,
-  group: str,
+  rt: str,
   band: str,
   stale: bool,
   long: bool,
@@ -59,7 +59,7 @@ export function searchToFilters(s: ListSearch): TaskFilters {
     assigneeId: s.who,
     priorityId: s.pri,
     flag: s.flag as Flag | undefined,
-    group: s.group as Group | "notEhtisham" | undefined,
+    responsibleToId: s.rt,
     band: s.band as BandKey | undefined,
     stale: s.stale,
     longPending: s.long,
@@ -82,7 +82,7 @@ export function filtersToSearch(f: TaskFilters): ListSearch {
   if (f.assigneeId) o.who = f.assigneeId;
   if (f.priorityId) o.pri = f.priorityId;
   if (f.flag) o.flag = f.flag;
-  if (f.group) o.group = f.group;
+  if (f.responsibleToId) o.rt = f.responsibleToId;
   if (f.band) o.band = f.band;
   if (f.stale) o.stale = true;
   if (f.longPending) o.long = true;

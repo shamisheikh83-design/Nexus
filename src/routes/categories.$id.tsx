@@ -74,32 +74,20 @@ function CategoryPage() {
           <Stat
             label="Open"
             value={s?.open}
-            active={search.state === "open" && !search.flag && !search.group}
-            onClick={() => set({ state: "open", flag: undefined, group: undefined })}
+            active={search.state === "open" && !search.flag}
+            onClick={() => set({ state: "open", flag: undefined })}
           />
           <Stat
             label="Overdue"
             value={s?.overdue}
             active={search.flag === "Overdue"}
-            onClick={() => set({ state: "open", flag: "Overdue", group: undefined })}
+            onClick={() => set({ state: "open", flag: "Overdue" })}
           />
           <Stat
             label="Closed"
             value={s?.closed}
             active={search.state === "closed"}
-            onClick={() => set({ state: "closed", flag: undefined, group: undefined })}
-          />
-          <Stat
-            label="Ehtisham (open)"
-            value={s?.ehtisham}
-            active={search.group === "Ehtisham"}
-            onClick={() => set({ state: "open", flag: undefined, group: "Ehtisham" })}
-          />
-          <Stat
-            label="Others (open)"
-            value={s?.others}
-            active={search.group === "notEhtisham"}
-            onClick={() => set({ state: "open", flag: undefined, group: "notEhtisham" })}
+            onClick={() => set({ state: "closed", flag: undefined })}
           />
         </div>
         <TaskListView

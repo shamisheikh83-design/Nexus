@@ -11,7 +11,7 @@ import {
   uid,
   type DB,
 } from "./store";
-import type { Group, ImportSummary, Scope, Source, SystemKey, Task, TaskUpdate } from "./types";
+import type { ImportSummary, Scope, Source, SystemKey, Task, TaskUpdate } from "./types";
 
 /* ---- Field catalogue ------------------------------------------------ */
 export type TaskFieldKey =
@@ -578,7 +578,7 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
           user_id: null,
           role: "user",
           access: "member",
-          responsibility_group: "Others" as Group,
+          responsible_to_id: null,
           is_active: true,
         });
       if (kind === "priority")

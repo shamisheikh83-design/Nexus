@@ -206,7 +206,7 @@ describe("list ↔ dashboard parity", () => {
     mk({ due_date: "2026-12-30" });
     const k = dashboard(localCtx(admin), {}).kpis;
     expect(queryTasks(admin, { state: "open" }).total).toBe(k.open);
-    expect(queryTasks(admin, { state: "open", group: "Sir Munir" }).total).toBe(k.munir);
+    expect(queryTasks(admin, { state: "open", assigneeId: admin.memberId }).total).toBe(k.mine);
     expect(queryTasks(admin, { state: "open", flag: "Set Due Date" }).total).toBe(k.noDue);
   });
 });
@@ -384,5 +384,44 @@ describe("App Control roles in the local store", () => {
     expect(() =>
       saveLookup(admin, "members", { ...d.members[0]!, access: "member" } as never),
     ).toThrow(/At least one/);
+  });
+});
+
+describe("Responsible To", () => {
+  it("replaces the old fixed groups: ageing rows follow who people are responsible to", () => {
+    const d = getDB();
+    const eht = d.members[0]!;
+    const sm = d.members[1]!;
+    const aamir = saveLookup(admin, "members", {
+      full_name: "Aamir",
+      short_code: "AM",
+      role: "executive",
+      access: "member",
+      responsible_to_id: eht.id,
+      is_active: true,
+    } as never) as unknown as { id: string };
+    const zed = saveLookup(admin, "members", {
+      full_name: "Zed",
+      short_code: "ZD",
+      role: "user",
+      access: "member",
+      responsible_to_id: null,
+      is_active: true,
+    } as never) as unknown as { id: string };
+    mk({ title: "Aamir task", assigned_to_id: aamir.id });
+    mk({ title: "Zed task", assigned_to_id: zed.id });
+    mk({ title: "Munir task", assigned_to_id: sm.id });
+
+    const rows = dashboard(localCtx(admin), {}).ageing;
+    expect(rows.map((r) => r.group)).toEqual(["Ehtisham", "Not set", "Total"]);
+    expect(rows[0]).toMatchObject({ groupId: eht.id, total: 1 });
+    expect(rows[1]).toMatchObject({ groupId: null, total: 2 });
+    expect(rows[2]!.total).toBe(3);
+
+    // the list filter behind each ageing cell gives the same numbers
+    expect(queryTasks(admin, { state: "open", responsibleToId: eht.id }).total).toBe(1);
+    expect(queryTasks(admin, { state: "open", responsibleToId: "none" }).total).toBe(2);
+    const t = queryTasks(admin, { state: "open", responsibleToId: eht.id }).rows[0]!;
+    expect(t.responsible_to_name).toBe("Ehtisham");
   });
 });

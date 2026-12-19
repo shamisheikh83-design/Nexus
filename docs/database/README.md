@@ -75,3 +75,7 @@ Two separate settings on each team member:
 - Guests see only the tasks assigned to them and cannot create, update or comment (enforced in RLS as well as the UI).
 - The migration `migrations/2026-12-19-access-roles.sql` turns the old `admin` job role into Director + Super User, so nobody loses access.
 - Apply the migration, then publish the matching app version: an older build does not know the `access` column.
+
+## Responsible To (2026-12-19)
+
+The fixed Responsibility Group (Ehtisham / Sir Munir / Others) is gone. Each team member now has an optional `responsible_to_id` (another team member). The dashboard's ageing table has one row per person others are responsible to, plus "Not set"; the "Assigned to Ehtisham / Sir Munir / Others" cards became one "My Open Tasks" card. `migrations/2026-12-19-responsible-to.sql` copies the old groups across (people in the Ehtisham or Sir Munir group became responsible to EHT or SM), rebuilds `tasks_v` and replaces `dashboard_data`.

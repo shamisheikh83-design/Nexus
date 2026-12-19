@@ -61,7 +61,8 @@ create table public.team_members (
   role text not null default 'user' check (role in ('director','manager','executive','assistant_manager','intern','user')),
   -- App Control role: what someone may do in the app
   access text not null default 'member' check (access in ('super_user','admin','member','guest')),
-  responsibility_group text not null default 'Others' check (responsibility_group in ('Ehtisham','Sir Munir','Others')),
+  -- who this person is responsible to (another team member); drives the dashboard ageing rows
+  responsible_to_id uuid references public.team_members(id) on delete set null check (responsible_to_id is null or responsible_to_id <> id),
   is_active boolean not null default true
 );
 create unique index team_members_name_uq on public.team_members (lower(full_name));
@@ -469,7 +470,7 @@ select
        when greatest(0, public.today_pk() - t.raised_date) <= 60 then '31-60'
        when greatest(0, public.today_pk() - t.raised_date) <= 90 then '61-90'
        else '90+' end as ageing_band,
-  a.responsibility_group,
+  a.responsible_to_id, rt.full_name as responsible_to_name,
   a.full_name as assignee_name, a.short_code as assignee_code,
   c.name as category_name, co.name as company_name, p.name as priority_name, p.rank as priority_rank,
   st.name as status_name, st.is_closed as status_closed, st.system_key as status_key,
@@ -486,6 +487,7 @@ join public.statuses st on st.id = t.status_id
 join public.categories c on c.id = t.category_id
 join public.companies co on co.id = t.company_id
 join public.team_members a on a.id = t.assigned_to_id
+left join public.team_members rt on rt.id = a.responsible_to_id
 join public.priorities p on p.id = t.priority_id
 cross join public.app_settings s
 where not t.is_deleted;
@@ -548,9 +550,7 @@ returns jsonb language sql stable security invoker set search_path = public as $
   select jsonb_build_object(
     'kpis', (select jsonb_build_object(
       'open', count(*) filter (where state = 'Open'),
-      'ehtisham', count(*) filter (where state = 'Open' and responsibility_group = 'Ehtisham'),
-      'munir', count(*) filter (where state = 'Open' and responsibility_group = 'Sir Munir'),
-      'others', count(*) filter (where state = 'Open' and responsibility_group = 'Others'),
+      'mine', count(*) filter (where state = 'Open' and assigned_to_id = public.my_member_id()),
       'overdue', count(*) filter (where flag = 'Overdue'),
       'noDue', count(*) filter (where flag = 'Set Due Date'),
       'closed30', count(*) filter (where state = 'Closed' and closed_on >= public.today_pk() - 30),
@@ -559,13 +559,17 @@ returns jsonb language sql stable security invoker set search_path = public as $
         'open', (select count(*) from d where d.category_id = c.id and d.state = 'Open'),
         'closed', (select count(*) from d where d.category_id = c.id and d.state = 'Closed')) order by c.sort_order), '[]')
       from public.categories c where c.is_active),
-    'ageing', (select coalesce(jsonb_agg(to_jsonb(a)), '[]') from (
-      select g.grp as "group",
+    'ageing', (select coalesce(jsonb_agg(to_jsonb(a) order by a.o, a."group"), '[]') from (
+      select g.name as "group", g.rid as id, g.o,
              count(*) filter (where d.ageing_band = '0-7')   as "0-7",   count(*) filter (where d.ageing_band = '8-30')  as "8-30",
              count(*) filter (where d.ageing_band = '31-60') as "31-60", count(*) filter (where d.ageing_band = '61-90') as "61-90",
              count(*) filter (where d.ageing_band = '90+')   as "90+",   count(d.id) as total
-        from (values ('Ehtisham'), ('Sir Munir'), ('Others')) g(grp)
-        left join d on d.state = 'Open' and d.responsibility_group = g.grp group by g.grp) a),
+        from (select m.id as rid, m.full_name as name, 1 as o from public.team_members m
+               where m.is_active and exists (select 1 from public.team_members x where x.is_active and x.responsible_to_id = m.id)
+              union all select null::uuid, 'Not set', 2) g
+        left join d on d.state = 'Open' and d.responsible_to_id is not distinct from g.rid
+       group by g.rid, g.name, g.o
+      having g.rid is not null or count(d.id) > 0 or not exists (select 1 from public.team_members x where x.is_active and x.responsible_to_id is not null)) a),
     'attention', (select coalesce(jsonb_object_agg(k, jsonb_build_object('count', cnt, 'items', items)), '{}') from (
       select key as k, max(cnt) as cnt,
              jsonb_agg(jsonb_build_object('id', task_id, 'code', task_code, 'title', title, 'assignee', assignee_code, 'figure', figure) order by rn) filter (where rn <= 5) as items
@@ -715,8 +719,8 @@ insert into public.categories (name, icon, color, sort_order) values
   ('Sales & Reports','TrendingUp','#26966f',3), ('Finance & Bills','Wallet','#344b68',4),
   ('IT & Systems','Monitor','#8792a2',5), ('HR & Team','Users','#4388d6',6), ('Reminders','Bell','#d9534f',7);
 insert into public.companies (name, short_code, sort_order) values ('Default Company','DEF',1);
-insert into public.team_members (full_name, short_code, role, access, responsibility_group) values
-  ('Ehtisham','EHT','director','super_user','Ehtisham'), ('Sir Munir','SM','director','super_user','Sir Munir');
+insert into public.team_members (full_name, short_code, role, access) values
+  ('Ehtisham','EHT','director','super_user'), ('Sir Munir','SM','director','super_user');
 insert into public.app_settings (default_company_id, default_assignee_id)
   select (select id from public.companies limit 1), (select id from public.team_members where short_code='EHT');
 

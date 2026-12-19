@@ -34,7 +34,7 @@ import { useLookups, useSession } from "@/lib/session";
 import { useQuery } from "@tanstack/react-query";
 import { uid } from "@/lib/store";
 import { MEMBER_ROLES, accessLabel, roleLabel } from "@/lib/types";
-import type { Group, Role } from "@/lib/types";
+import type { Role } from "@/lib/types";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({ meta: [{ title: "Settings — Nexus" }] }),
@@ -46,7 +46,7 @@ type Table = "categories" | "companies" | "priorities" | "statuses" | "members";
 type FieldDef = {
   key: string;
   label: string;
-  type: "text" | "number" | "select" | "color" | "switch";
+  type: "text" | "number" | "select" | "color" | "switch" | "member";
   options?: { value: string; label: string }[];
   required?: boolean;
   createOnly?: boolean;
@@ -122,16 +122,7 @@ const CONFIG: Record<
         type: "select",
         options: MEMBER_ROLES.map((r) => ({ value: r.value, label: r.label })),
       },
-      {
-        key: "responsibility_group",
-        label: "Responsibility group",
-        type: "select",
-        options: [
-          { value: "Ehtisham", label: "Ehtisham" },
-          { value: "Sir Munir", label: "Sir Munir" },
-          { value: "Others", label: "Others" },
-        ],
-      },
+      { key: "responsible_to_id", label: "Responsible To", type: "member" },
       { key: "login", label: "Can sign in (linked login)", type: "switch" },
       { key: "is_active", label: "Active", type: "switch" },
     ],
@@ -182,7 +173,7 @@ function LookupTab({ table }: { table: Table }) {
       Object.assign(d, {
         role: "user",
         access: "member",
-        responsibility_group: "Others",
+        responsible_to_id: null,
         login: false,
         short_code: "",
       });
@@ -244,8 +235,11 @@ function LookupTab({ table }: { table: Table }) {
                   {table === "members" && (
                     <>
                       {r.short_code as string} · {roleLabel(r.role as string)} ·{" "}
-                      {accessLabel(r.access as string)} · {r.responsibility_group as string} ·{" "}
-                      {r.user_id ? "can sign in" : "no login"}
+                      {accessLabel(r.access as string)} ·{" "}
+                      {r.responsible_to_id
+                        ? `reports to ${lk.allMembers.find((m) => m.id === r.responsible_to_id)?.full_name ?? "—"}`
+                        : "reports to no one"}{" "}
+                      · {r.user_id ? "can sign in" : "no login"}
                     </>
                   )}
                   {table === "companies" && (r.short_code as string)}
@@ -377,6 +371,24 @@ function LookupTab({ table }: { table: Table }) {
                           onChange={(e) =>
                             setEdit((x) => ({ ...x!, [f.key]: Number(e.target.value) }))
                           }
+                        />
+                      )}
+                      {f.type === "member" && (
+                        <Combobox
+                          ariaLabel={f.label}
+                          value={(val as string | null) ?? ""}
+                          onChange={(x) => setEdit((p) => ({ ...p!, [f.key]: x || null }))}
+                          allowClear
+                          placeholder="Nobody"
+                          searchPlaceholder="Search team members…"
+                          options={lk.allMembers
+                            .filter((m) => m.id !== edit?.id && (m.is_active || m.id === val))
+                            .sort((a, b) => a.full_name.localeCompare(b.full_name))
+                            .map((m) => ({
+                              value: m.id,
+                              label: m.full_name,
+                              hint: roleLabel(m.role),
+                            }))}
                         />
                       )}
                       {f.type === "select" && (
@@ -611,7 +623,7 @@ const SETUP: { id: string; title: string; hint: string; render: () => React.Reac
   {
     id: "members",
     title: "Team Members",
-    hint: "People, their functional role and responsibility group",
+    hint: "People, their functional role and who they are responsible to",
     render: () => <LookupTab table="members" />,
   },
   {
@@ -728,4 +740,4 @@ function SettingsPage() {
     </>
   );
 }
-export type { Group, Role };
+export type { Role };

@@ -23,7 +23,7 @@ const mem = (
   user_id: "u-" + id,
   role,
   access,
-  responsibility_group: "Others",
+  responsible_to_id: null,
   is_active: true,
   ...over,
 });

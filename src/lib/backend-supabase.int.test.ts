@@ -167,7 +167,7 @@ d("supabase backend (against a real database)", () => {
     expect(f.rows.map((x) => x.id)).toContain(none.id);
     const g = await be.listTasks(
       admin,
-      { state: "open", group: "notEhtisham", q: "Sort none" },
+      { state: "open", responsibleToId: "00000000-0000-0000-0000-000000000000", q: "Sort none" },
       { sort: "default", dir: "asc", page: 1, pageSize: 50 },
     );
     expect(g.total).toBe(0);
@@ -365,9 +365,7 @@ d("supabase backend (against a real database)", () => {
     const high = lk.priorities.find((p) => p.rank === 1)!.id;
     const kpiLists: [keyof typeof dash.kpis, object][] = [
       ["open", { state: "open" }],
-      ["ehtisham", { state: "open", group: "Ehtisham" }],
-      ["munir", { state: "open", group: "Sir Munir" }],
-      ["others", { state: "open", group: "Others" }],
+      ["mine", { state: "open", assigneeId: admin.memberId }],
       ["overdue", { state: "open", flag: "Overdue" }],
       ["noDue", { state: "open", flag: "Set Due Date" }],
       ["closed30", { state: "closed", closedWithinDays: 30 }],
@@ -413,10 +411,6 @@ d("supabase backend (against a real database)", () => {
       expect(await count({ state: "open", categoryId: c.id })).toBe(st.open);
       expect(await count({ state: "open", flag: "Overdue", categoryId: c.id })).toBe(st.overdue);
       expect(await count({ state: "closed", categoryId: c.id })).toBe(st.closed);
-      expect(await count({ state: "open", group: "Ehtisham", categoryId: c.id })).toBe(st.ehtisham);
-      expect(await count({ state: "open", group: "notEhtisham", categoryId: c.id })).toBe(
-        st.others,
-      );
     }
 
     // 12: a user-role account sees only its own tasks, in the dashboard too

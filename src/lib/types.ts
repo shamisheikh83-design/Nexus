@@ -88,12 +88,10 @@ export const effectiveTier = (
     : access === "guest"
       ? "guest"
       : roleTier(role);
-export type Group = "Ehtisham" | "Sir Munir" | "Others";
 export type Flag = "Closed" | "Set Due Date" | "Overdue" | "Due This Week" | "On Track";
 export type BandKey = "0-7" | "8-30" | "31-60" | "61-90" | "90+";
 export type Source = "app" | "imported";
 
-export const GROUPS: Group[] = ["Ehtisham", "Sir Munir", "Others"];
 export const FLAGS: Flag[] = ["Overdue", "Due This Week", "On Track", "Set Due Date", "Closed"];
 export const BANDS: { key: BandKey; label: string }[] = [
   { key: "0-7", label: "0–7" },
@@ -152,7 +150,8 @@ export interface Member {
   role: MemberRole;
   /** App Control role */
   access: AccessRole;
-  responsibility_group: Group;
+  /** who this person is responsible to (another team member) */
+  responsible_to_id: string | null;
   is_active: boolean;
 }
 
@@ -256,7 +255,8 @@ export interface TaskView extends Task {
   days_open: number;
   flag: Flag;
   ageing_band: BandKey | null;
-  responsibility_group: Group;
+  responsible_to_id: string | null;
+  responsible_to_name: string | null;
   is_stale: boolean;
   is_long_pending: boolean;
   sort_rank: 1 | 2 | 3 | 4 | 5;
@@ -285,7 +285,8 @@ export interface TaskFilters {
   assigneeId?: string;
   priorityId?: string;
   flag?: Flag;
-  group?: Group | "notEhtisham";
+  /** team member the assignee is responsible to, or "none" */
+  responsibleToId?: string;
   band?: BandKey;
   stale?: boolean;
   longPending?: boolean;

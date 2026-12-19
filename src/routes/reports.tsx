@@ -277,12 +277,12 @@ function Reports() {
         {
           id: "r6",
           title: "Ageing report",
-          head: ["Task ID", "Task", "Assigned To", "Group", "Raised", "Days open", "Band"],
+          head: ["Task ID", "Task", "Assigned To", "Responsible To", "Raised", "Days open", "Band"],
           body: d.ageingDetail.map((t) => [
             t.task_code,
             t.title,
             t.assignee_name,
-            t.responsibility_group,
+            t.responsible_to_name ?? "—",
             fmtDate(t.raised_date),
             t.days_open,
             t.ageing_band?.replace("-", "–") ?? "",
@@ -313,7 +313,7 @@ function Reports() {
   const ageingTable: ReportTable = {
     id: "r6m",
     title: "Ageing matrix",
-    head: ["Group", ...BANDS.map((b) => b.label), "Total"],
+    head: ["Responsible To", ...BANDS.map((b) => b.label), "Total"],
     body: (d?.ageing ?? []).map((r) => [r.group, ...BANDS.map((b) => r.bands[b.key]), r.total]),
   };
 

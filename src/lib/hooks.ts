@@ -37,7 +37,7 @@ async function ctxFor(
     }),
     be.lookups(),
   ]);
-  return { views, d, today: todayPK() };
+  return { views, d, today: todayPK(), me: scope.memberId };
 }
 
 export function useTasks(

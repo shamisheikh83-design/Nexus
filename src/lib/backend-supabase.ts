@@ -4,7 +4,7 @@ import type { Backend, BulkResult, LookupTable, Lookups } from "./backend";
 import { checkMemberChange } from "./access";
 import { addDays, todayPK } from "./dates";
 import type { AttentionGroup, DashboardData, DashFilters } from "./queries";
-import { BANDS, GROUPS, type Member } from "./types";
+import { BANDS, type Member } from "./types";
 import { buildSummary, type ImportPlan } from "./importer";
 import { RuleError, type DB, type FeedItem } from "./store";
 import type {
@@ -96,7 +96,8 @@ function toView(r: Record<string, unknown>, lk: Lookups): TaskView {
     days_open: Number(r.days_open),
     flag: r.flag as TaskView["flag"],
     ageing_band: (r.ageing_band as TaskView["ageing_band"]) ?? null,
-    responsibility_group: r.responsibility_group as TaskView["responsibility_group"],
+    responsible_to_id: (r.responsible_to_id as string | null) ?? null,
+    responsible_to_name: (r.responsible_to_name as string | null) ?? null,
     is_stale: !!r.is_stale,
     is_long_pending: !!r.is_long_pending,
     sort_rank: Number(r.sort_rank) as TaskView["sort_rank"],
@@ -129,8 +130,8 @@ export function applyFilters(q: Q, f: TaskFilters, today: string): Q {
   if (f.assigneeId) x = x.eq("assigned_to_id", f.assigneeId);
   if (f.priorityId) x = x.eq("priority_id", f.priorityId);
   if (f.flag) x = x.eq("flag", f.flag);
-  if (f.group === "notEhtisham") x = x.neq("responsibility_group", "Ehtisham");
-  else if (f.group) x = x.eq("responsibility_group", f.group);
+  if (f.responsibleToId === "none") x = x.is("responsible_to_id", null);
+  else if (f.responsibleToId) x = x.eq("responsible_to_id", f.responsibleToId);
   if (f.band) x = x.eq("ageing_band", f.band);
   if (f.stale) x = x.eq("is_stale", true);
   if (f.longPending) x = x.eq("is_long_pending", true);
@@ -269,16 +270,21 @@ export const supabaseBackend: Backend = {
           closed = Number(x?.closed ?? 0);
         return { category: c, open, closed, total: open + closed };
       });
-    const rows = GROUPS.map((g) => {
-      const x = d.ageing.find((y) => y.group === g) ?? {};
+    const rows = d.ageing.map((x) => {
       const bands = Object.fromEntries(BANDS.map((b) => [b.key, Number(x[b.key] ?? 0)])) as Record<
         (typeof BANDS)[number]["key"],
         number
       >;
-      return { group: g as string, bands, total: Number(x.total ?? 0) };
+      return {
+        group: String(x.group),
+        groupId: (x.id as string | null) ?? null,
+        bands,
+        total: Number(x.total ?? 0),
+      };
     });
     const total = {
       group: "Total",
+      groupId: null as string | null,
       bands: Object.fromEntries(
         BANDS.map((b) => [b.key, rows.reduce((a, r2) => a + r2.bands[b.key], 0)]),
       ) as (typeof rows)[number]["bands"],
@@ -741,7 +747,6 @@ export const supabaseBackend: Backend = {
                 .toUpperCase() || "NEW",
             role: "user",
             access: "member",
-            responsibility_group: "Others",
           },
         ],
         priority: ["priorities", { name, rank: lk.priorities.length + made.size + 1 }],
