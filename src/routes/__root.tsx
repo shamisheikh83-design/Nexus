@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -150,11 +151,16 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const printing = useRouterState({
+    select: (r) => r.location.pathname.startsWith("/manual-print"),
+  });
   useEffect(() => {
     registerServiceWorker();
     return initAppearance();
   }, []);
 
+  // the printable manual is plain documentation: no sign-in and no app shell
+  if (printing) return <Outlet />;
   return (
     <QueryClientProvider client={queryClient}>
       <SessionProvider>

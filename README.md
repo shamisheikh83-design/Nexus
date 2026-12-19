@@ -36,3 +36,12 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+## User Manual and Tutorial
+
+Settings has **User Manual** (18 chapters) and **Tutorial** (12 chapters), each downloadable as PDF (whole document or one chapter). The text is in `src/manual/manual-chapters.ts` and `src/manual/tutorial-chapters.ts`; screenshots (with numbered markers) are in `public/manual/img` and PDFs in `public/manual/pdf`. After changing the app or the text, regenerate them with the dev server running:
+
+```bash
+bun run dev            # terminal 1
+bun run manual         # terminal 2: screenshots (bun run manual:shots), then PDFs (bun run manual:pdf)
+```

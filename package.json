@@ -12,7 +12,10 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "themes": "bun scripts/gen-themes.ts"
+    "themes": "bun scripts/gen-themes.ts",
+    "manual:shots": "node scripts/manual/shoot.cjs",
+    "manual:pdf": "node scripts/manual/pdf.cjs",
+    "manual": "node scripts/manual/shoot.cjs && node scripts/manual/pdf.cjs"
   },
   "overrides": {
     "rolldown": "1.2.1",

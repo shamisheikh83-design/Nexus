@@ -380,3 +380,34 @@ html.dark [data-card-style="glass"].dash-grid {
   ):focus-visible {
   border-color: var(--ring);
 }
+
+/* printable User Manual and Tutorial (also what the PDFs are made from) */
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+  .doc-print {
+    max-width: none;
+    padding: 0;
+  }
+  .doc-chapter-wrap {
+    break-before: page;
+  }
+  .doc-chapter-wrap:first-child {
+    break-before: auto;
+  }
+  .doc-print h2,
+  .doc-print h3 {
+    break-after: avoid;
+  }
+  .doc-print figure,
+  .doc-print aside,
+  .doc-print li {
+    break-inside: avoid;
+  }
+  .doc-print img {
+    max-height: 235mm;
+    object-fit: contain;
+  }
+}

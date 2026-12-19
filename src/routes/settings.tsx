@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { DocsViewer } from "@/components/app/DocsViewer";
 import { CollapsibleSection } from "@/components/app/Section";
 import { AccessPanel, VersionPanel } from "@/components/app/SettingsPanels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -735,6 +736,8 @@ function SettingsPage() {
         ] as [string, string][])
       : []),
     ["version", "Version & Build"],
+    ["manual", "User Manual"],
+    ["tutorial", "Tutorial"],
   ];
   return (
     <>
@@ -771,6 +774,12 @@ function SettingsPage() {
           )}
           <TabsContent value="version" className="mt-4">
             <VersionPanel />
+          </TabsContent>
+          <TabsContent value="manual" className="mt-4">
+            <DocsViewer kind="manual" />
+          </TabsContent>
+          <TabsContent value="tutorial" className="mt-4">
+            <DocsViewer kind="tutorial" />
           </TabsContent>
         </Tabs>
       </PageBody>

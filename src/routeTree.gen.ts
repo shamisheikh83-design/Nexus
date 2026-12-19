@@ -20,6 +20,7 @@ import { Route as CategoriesIndexRouteImport } from './routes/categories.index'
 import { Route as CategoriesIdRouteImport } from './routes/categories.$id'
 import { Route as TasksIndexRouteImport } from './routes/tasks.index'
 import { Route as TasksCodeRouteImport } from './routes/tasks.$code'
+import { Route as ManualPrintKindChapterRouteImport } from './routes/manual-print.$kind.$chapter'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const TasksCodeRoute = TasksCodeRouteImport.update({
   path: '/$code',
   getParentRoute: () => TasksRoute,
 } as any)
+const ManualPrintKindChapterRoute = ManualPrintKindChapterRouteImport.update({
+  id: '/manual-print/$kind/$chapter',
+  path: '/manual-print/$kind/$chapter',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -89,6 +95,7 @@ export interface FileRoutesByFullPath {
   '/tasks/$code': typeof TasksCodeRoute
   '/categories/': typeof CategoriesIndexRoute
   '/tasks/': typeof TasksIndexRoute
+  '/manual-print/$kind/$chapter': typeof ManualPrintKindChapterRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/tasks/$code': typeof TasksCodeRoute
   '/categories': typeof CategoriesIndexRoute
   '/tasks': typeof TasksIndexRoute
+  '/manual-print/$kind/$chapter': typeof ManualPrintKindChapterRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/tasks/$code': typeof TasksCodeRoute
   '/categories/': typeof CategoriesIndexRoute
   '/tasks/': typeof TasksIndexRoute
+  '/manual-print/$kind/$chapter': typeof ManualPrintKindChapterRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/tasks/$code'
     | '/categories/'
     | '/tasks/'
+    | '/manual-print/$kind/$chapter'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/tasks/$code'
     | '/categories'
     | '/tasks'
+    | '/manual-print/$kind/$chapter'
   id:
     | '__root__'
     | '/'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/tasks/$code'
     | '/categories/'
     | '/tasks/'
+    | '/manual-print/$kind/$chapter'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -167,6 +179,7 @@ export interface RootRouteChildren {
   TasksRoute: typeof TasksRouteWithChildren
   CategoriesIdRoute: typeof CategoriesIdRoute
   CategoriesIndexRoute: typeof CategoriesIndexRoute
+  ManualPrintKindChapterRoute: typeof ManualPrintKindChapterRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -248,6 +261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksCodeRouteImport
       parentRoute: typeof TasksRoute
     }
+    '/manual-print/$kind/$chapter': {
+      id: '/manual-print/$kind/$chapter'
+      path: '/manual-print/$kind/$chapter'
+      fullPath: '/manual-print/$kind/$chapter'
+      preLoaderRoute: typeof ManualPrintKindChapterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -273,6 +293,7 @@ const rootRouteChildren: RootRouteChildren = {
   TasksRoute: TasksRouteWithChildren,
   CategoriesIdRoute: CategoriesIdRoute,
   CategoriesIndexRoute: CategoriesIndexRoute,
+  ManualPrintKindChapterRoute: ManualPrintKindChapterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -68,6 +68,7 @@ import {
   Wallet20Regular,
   WeatherMoon20Regular,
   WeatherSunny20Regular,
+  Warning20Regular,
 } from "@fluentui/react-icons";
 import {
   ArrowCounterClockwise as PhArrowCounterClockwise,
@@ -130,6 +131,7 @@ import {
   TrendUp as PhTrendUp,
   UploadSimple as PhUploadSimple,
   User as PhUser,
+  Warning as PhWarning,
   Users as PhUsers,
   Wallet as PhWallet,
   X as PhX,
@@ -304,6 +306,10 @@ export const XCircle = make(G(Lu.XCircle, DismissCircle20Regular, PhXCircle), "X
 export const Zap = make(G(Lu.Zap, Flash20Regular, PhLightning), "Zap");
 export const X = make(G(Lu.X, Dismiss20Regular, PhX), "X");
 export const Palette = make(G(Lu.Palette, Color20Regular, PhPalette), "Palette");
+export const AlertTriangle = make(
+  G(Lu.TriangleAlert, Warning20Regular, PhWarning),
+  "AlertTriangle",
+);
 export const Info = make(G(Lu.Info, Info20Regular, PhInfo), "Info");
 export const ShieldCheck = make(
   G(Lu.ShieldCheck, ShieldCheckmark20Regular, PhShieldCheck),
