@@ -124,6 +124,20 @@ function FilterFields({
           options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
         />
       </Field>
+      <Field label="Project">
+        <Combobox
+          ariaLabel="Project filter"
+          allowClear
+          placeholder="All projects"
+          value={f.projectId}
+          onChange={set("projectId")}
+          options={lk.projects.map((p) => ({
+            value: p.id,
+            label: p.name,
+            hint: lk.allCompanies.find((c) => c.id === p.company_id)?.name,
+          }))}
+        />
+      </Field>
       <Field label="Assigned To">
         <Combobox
           ariaLabel="Assignee filter"
@@ -217,6 +231,11 @@ export function FilterChips({
     chips.push({
       label: `Company: ${nm(lk.allCompanies, f.companyId)}`,
       clear: { companyId: undefined },
+    });
+  if (f.projectId)
+    chips.push({
+      label: `Project: ${nm(lk.allProjects, f.projectId)}`,
+      clear: { projectId: undefined },
     });
   if (f.assigneeId)
     chips.push({

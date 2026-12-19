@@ -136,6 +136,34 @@ export interface Company {
   is_active: boolean;
   sort_order: number;
 }
+/** A project belongs to one company and can be assigned to a team member (the project lead). */
+export interface Project {
+  id: string;
+  name: string;
+  company_id: string;
+  assigned_to_id: string | null;
+  is_active: boolean;
+  sort_order: number;
+}
+/** A piece of a task, with its own assignee. Any number per task. */
+export interface Subtask {
+  id: string;
+  task_id: string;
+  title: string;
+  assigned_to_id: string;
+  is_done: boolean;
+  done_at: string | null;
+  done_by: string | null;
+  created_by: string | null;
+  created_at: string;
+  sort_order: number;
+}
+/** A subtask with the task it belongs to (for "My Projects / Tasks"). */
+export interface SubtaskRow extends Subtask {
+  task_code: string;
+  task_title: string;
+  task_closed: boolean;
+}
 export interface Category {
   id: string;
   name: string;
@@ -191,6 +219,8 @@ export interface Task {
   details: string;
   category_id: string;
   company_id: string;
+  /** optional: the project this task belongs to (its company is the task's company) */
+  project_id: string | null;
   assigned_to_id: string;
   priority_id: string;
   status_id: string;
@@ -290,6 +320,9 @@ export interface TaskView extends Task {
   category_icon: string;
   category_color: string;
   company_name: string;
+  project_name: string | null;
+  subtask_total: number;
+  subtask_done: number;
   assignee_name: string;
   assignee_code: string;
   priority_name: string;
@@ -308,6 +341,7 @@ export interface TaskFilters {
   statusIds?: string[];
   categoryId?: string;
   companyId?: string;
+  projectId?: string;
   assigneeId?: string;
   priorityId?: string;
   flag?: Flag;

@@ -6,7 +6,7 @@ This project was built with [Lovable](https://lovable.dev).
 
 ## About Nexus
 
-A focused task system for executive operations: one master task table, a dashboard, category pages, My Tasks,
+A focused task system for executive operations: one master task table, a dashboard, category pages, My Projects / Tasks,
 activity history, calendar, reports (Excel and PDF export), settings and an Excel import wizard.
 
 - **Data layer:** uses Supabase automatically once the schema in [`docs/database`](docs/database/README.md) is applied;

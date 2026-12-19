@@ -58,6 +58,7 @@ import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
 import { Combobox, DateField, Field, FlagBadge, PriorityBadge, StatusPill } from "./bits";
 import { PriorityMenu, StatusMenu } from "./TaskTable";
+import { SubtasksPanel } from "./Subtasks";
 import { Timeline } from "./Timeline";
 
 function InlineText({
@@ -165,6 +166,7 @@ function EditDialog({
     details: task.details,
     category_id: task.category_id,
     company_id: task.company_id,
+    project_id: task.project_id ?? "",
     assigned_to_id: task.assigned_to_id,
     priority_id: task.priority_id,
     due_date: task.due_date ?? "",
@@ -179,6 +181,7 @@ function EditDialog({
         details: task.details,
         category_id: task.category_id,
         company_id: task.company_id,
+        project_id: task.project_id ?? "",
         assigned_to_id: task.assigned_to_id,
         priority_id: task.priority_id,
         due_date: task.due_date ?? "",
@@ -194,7 +197,7 @@ function EditDialog({
       await backend.updateTask(
         scope!,
         task.id,
-        { ...f, due_date: f.due_date || null },
+        { ...f, project_id: f.project_id || null, due_date: f.due_date || null },
         { allowDueBeforeRaised: allow },
       );
       invalidateData(qc);
@@ -246,9 +249,31 @@ function EditDialog({
                 ariaLabel="Company"
                 value={f.company_id}
                 onChange={set("company_id")}
+                disabled={!!f.project_id}
                 options={lk.allCompanies
                   .filter((c) => c.is_active || c.id === task.company_id)
                   .map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </Field>
+            <Field label="Project">
+              <Combobox
+                ariaLabel="Project"
+                allowClear
+                placeholder="No project"
+                value={f.project_id}
+                onChange={(v) => {
+                  setF((p) => {
+                    const pj = lk.allProjects.find((x) => x.id === v);
+                    return { ...p, project_id: v, company_id: pj ? pj.company_id : p.company_id };
+                  });
+                }}
+                options={lk.allProjects
+                  .filter((p) => p.is_active || p.id === task.project_id)
+                  .map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    hint: lk.allCompanies.find((c) => c.id === p.company_id)?.name,
+                  }))}
               />
             </Field>
             {canReassign && (
@@ -514,6 +539,7 @@ function Body({ task }: { task: TaskView }) {
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5">
             <Fact label="Category">{task.category_name}</Fact>
             <Fact label="Company">{task.company_name}</Fact>
+            <Fact label="Project">{task.project_name ?? "—"}</Fact>
             <Fact label="Assigned to">
               {!canCreateTasks(scope) ? (
                 task.assignee_name
@@ -577,6 +603,7 @@ function Body({ task }: { task: TaskView }) {
               className="text-[14px]"
             />
           </div>
+          <SubtasksPanel task={task} />
           <div>
             <p className="meta mb-1 font-medium uppercase tracking-wide">Next step</p>
             <InlineText

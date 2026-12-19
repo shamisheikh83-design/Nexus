@@ -25,6 +25,7 @@ export const listSearchSchema = z.object({
   status: str,
   cat: str,
   co: str,
+  proj: str,
   who: str,
   pri: str,
   flag: str,
@@ -56,6 +57,7 @@ export function searchToFilters(s: ListSearch): TaskFilters {
     statusIds: s.status ? s.status.split(",") : undefined,
     categoryId: s.cat,
     companyId: s.co,
+    projectId: s.proj,
     assigneeId: s.who,
     priorityId: s.pri,
     flag: s.flag as Flag | undefined,
@@ -79,6 +81,7 @@ export function filtersToSearch(f: TaskFilters): ListSearch {
   if (f.statusIds?.length) o.status = f.statusIds.join(",");
   if (f.categoryId) o.cat = f.categoryId;
   if (f.companyId) o.co = f.companyId;
+  if (f.projectId) o.proj = f.projectId;
   if (f.assigneeId) o.who = f.assigneeId;
   if (f.priorityId) o.pri = f.priorityId;
   if (f.flag) o.flag = f.flag;

@@ -1,10 +1,20 @@
 import type { FeedItem, NewTaskInput, TaskPatch, UpdateOpts } from "./store";
 import type { ImportPlan } from "./importer";
 import type { DashboardData, DashFilters, Lookups } from "./queries";
-import type { AuditEntry, ImportSummary, Scope, SortKey, TaskFilters, TaskView } from "./types";
+import type {
+  AuditEntry,
+  ImportSummary,
+  Scope,
+  SortKey,
+  Subtask,
+  SubtaskRow,
+  TaskFilters,
+  TaskView,
+} from "./types";
 
 export type { Lookups };
-export type LookupTable = "categories" | "companies" | "priorities" | "statuses" | "members";
+export type LookupTable =
+  "categories" | "companies" | "projects" | "priorities" | "statuses" | "members";
 export type BackendMode = "local" | "supabase";
 
 /**
@@ -45,11 +55,26 @@ export interface Backend {
   bulkMoveCategory(scope: Scope, ids: string[], categoryId: string): Promise<BulkResult>;
   bulkDelete(scope: Scope, ids: string[]): Promise<BulkResult>;
 
+  /** Subtasks of a task, and the ones assigned to the signed-in person. */
+  listSubtasks(scope: Scope, taskId: string): Promise<Subtask[]>;
+  mySubtasks(scope: Scope): Promise<SubtaskRow[]>;
+  addSubtask(
+    scope: Scope,
+    taskId: string,
+    input: { title: string; assigned_to_id: string },
+  ): Promise<Subtask>;
+  updateSubtask(
+    scope: Scope,
+    id: string,
+    patch: { title?: string; assigned_to_id?: string; is_done?: boolean },
+  ): Promise<Subtask>;
+  deleteSubtask(scope: Scope, id: string): Promise<void>;
+
   saveLookup(scope: Scope, table: LookupTable, row: Record<string, unknown>): Promise<void>;
   deleteLookup(scope: Scope, table: Exclude<LookupTable, "members">, id: string): Promise<void>;
   reorder(
     scope: Scope,
-    table: "categories" | "companies" | "statuses",
+    table: "categories" | "companies" | "projects" | "statuses",
     ids: string[],
   ): Promise<void>;
   saveSettings(scope: Scope, patch: Record<string, unknown>): Promise<void>;

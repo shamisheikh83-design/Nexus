@@ -69,6 +69,16 @@ create table public.team_members (
   is_active boolean not null default true
 );
 create unique index team_members_name_uq on public.team_members (lower(full_name));
+create table public.projects (
+  id uuid primary key default gen_random_uuid(),
+  name text not null unique,
+  company_id uuid not null references public.companies(id),    -- every project belongs to one company
+  assigned_to_id uuid references public.team_members(id) on delete set null,   -- the project lead
+  is_active boolean not null default true,
+  sort_order int not null default 0
+);
+create index projects_company_idx on public.projects (company_id);
+create index projects_assignee_idx on public.projects (assigned_to_id);
 
 create table public.app_settings (
   id boolean primary key default true check (id),                      -- single row
@@ -204,6 +214,7 @@ create table public.tasks (
   details text not null check (length(btrim(details)) > 0),
   category_id uuid not null references public.categories(id),
   company_id uuid not null references public.companies(id),
+  project_id uuid references public.projects(id),                 -- optional; its company is the task's company
   assigned_to_id uuid not null references public.team_members(id),
   priority_id uuid not null references public.priorities(id),
   status_id uuid not null references public.statuses(id),
@@ -227,6 +238,7 @@ create index tasks_status_idx on public.tasks (status_id);
 create index tasks_assignee_idx on public.tasks (assigned_to_id);
 create index tasks_category_idx on public.tasks (category_id);
 create index tasks_company_idx on public.tasks (company_id);
+create index tasks_project_idx on public.tasks (project_id);
 create index tasks_due_idx on public.tasks (due_date);
 create index tasks_raised_idx on public.tasks (raised_date);
 create index tasks_closed_idx on public.tasks (closed_on);
@@ -251,6 +263,23 @@ create table public.task_updates (                       -- append-only progress
   created_at timestamptz not null default now()
 );
 create index task_updates_task_idx on public.task_updates (task_id, update_date desc);
+
+-- Subtasks (rules, policies and triggers are further down)
+create table public.subtasks (
+  id uuid primary key default gen_random_uuid(),
+  task_id uuid not null references public.tasks(id) on delete cascade,
+  title text not null check (length(btrim(title)) > 0),
+  assigned_to_id uuid not null references public.team_members(id),
+  is_done boolean not null default false,
+  done_at timestamptz,
+  done_by uuid references public.team_members(id),
+  created_by uuid references public.team_members(id),
+  created_at timestamptz not null default now(),
+  sort_order int not null default 0
+);
+create index subtasks_task_idx on public.subtasks (task_id);
+create index subtasks_assignee_idx on public.subtasks (assigned_to_id) where not is_done;
+alter table public.subtasks enable row level security;
 
 create table public.activity_log (                       -- append-only, written by triggers
   id uuid primary key default gen_random_uuid(),
@@ -398,6 +427,7 @@ begin
   return case field
     when 'category_id' then (select name from public.categories where id = v::uuid)
     when 'company_id' then (select name from public.companies where id = v::uuid)
+    when 'project_id' then (select name from public.projects where id = v::uuid)
     when 'assigned_to_id' then (select full_name from public.team_members where id = v::uuid)
     when 'priority_id' then (select name from public.priorities where id = v::uuid)
     when 'status_id' then (select name from public.statuses where id = v::uuid)
@@ -427,8 +457,8 @@ create or replace function public.tasks_after_update() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare so public.statuses; sn public.statuses; o text; n text;
   f text; lbl text;
-  fields text[] := array['title','details','category_id','company_id','assigned_to_id','priority_id','status_id','due_date','next_step','mjt_job_id'];
-  labels text[] := array['Title','Details','Category','Company','Assigned To','Priority','Status','Due Date','Next Step','MJT Job ID'];
+  fields text[] := array['title','details','category_id','company_id','project_id','assigned_to_id','priority_id','status_id','due_date','next_step','mjt_job_id'];
+  labels text[] := array['Title','Details','Category','Company','Project','Assigned To','Priority','Status','Due Date','Next Step','MJT Job ID'];
   i int; ov text; nv text;
 begin
   if new.is_deleted and not old.is_deleted then
@@ -496,6 +526,9 @@ select
        when greatest(0, public.today_pk() - t.raised_date) <= 60 then '31-60'
        when greatest(0, public.today_pk() - t.raised_date) <= 90 then '61-90'
        else '90+' end as ageing_band,
+  pj.name as project_name,
+  (select count(*) from public.subtasks x where x.task_id = t.id)::int as subtask_total,
+  (select count(*) from public.subtasks x where x.task_id = t.id and x.is_done)::int as subtask_done,
   a.responsible_to_id, rt.full_name as responsible_to_name,
   a.full_name as assignee_name, a.short_code as assignee_code,
   c.name as category_name, co.name as company_name, p.name as priority_name, p.rank as priority_rank,
@@ -514,6 +547,7 @@ join public.categories c on c.id = t.category_id
 join public.companies co on co.id = t.company_id
 join public.team_members a on a.id = t.assigned_to_id
 left join public.team_members rt on rt.id = a.responsible_to_id
+left join public.projects pj on pj.id = t.project_id
 join public.priorities p on p.id = t.priority_id
 cross join public.app_settings s
 where not t.is_deleted;
@@ -584,7 +618,9 @@ returns jsonb language sql stable security invoker set search_path = public as $
     'members', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id,
         'open', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Open' and d.status_key is distinct from 'in_progress'),
         'inProgress', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Open' and d.status_key = 'in_progress'),
-        'closed', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Closed'))), '[]')
+        'closed', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Closed'),
+        'projects', (select count(*) from public.projects pj where pj.assigned_to_id = m.id and pj.is_active),
+        'subtasks', (select count(*) from public.subtasks sb where sb.assigned_to_id = m.id and not sb.is_done))), '[]')
       from public.team_members m where m.is_active),
     'categories', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name,
         'open', (select count(*) from d where d.category_id = c.id and d.state = 'Open'),
@@ -695,6 +731,7 @@ end $$;
 -- Row Level Security
 -- ---------------------------------------------------------------------
 alter table public.companies enable row level security;
+alter table public.projects enable row level security;
 alter table public.categories enable row level security;
 alter table public.priorities enable row level security;
 alter table public.statuses enable row level security;
@@ -708,20 +745,134 @@ alter table public.import_batches enable row level security;
 
 -- Lookups: any signed-in user reads; only admins write.
 do $$ declare t text; begin
-  foreach t in array array['companies','categories','priorities','statuses','team_members','app_settings'] loop
+  foreach t in array array['companies','projects','categories','priorities','statuses','team_members','app_settings'] loop
     execute format('create policy %I on public.%I for select to authenticated using (true)', t || '_read', t);
     execute format('create policy %I on public.%I for all to authenticated using (public.is_admin()) with check (public.is_admin())', t || '_admin', t);
   end loop;
 end $$;
 
+
+-- ---------------------------------------------------------------------
+-- Subtasks: any number per task, each with its own assignee. A subtask's assignee can add further subtasks
+-- (to anyone); a task that has subtasks can only be closed by the person it is assigned to (or an admin).
+-- ---------------------------------------------------------------------
+
+-- Helpers (SECURITY DEFINER so policies can ask about tasks and subtasks without recursion)
+create or replace function public.has_subtask_on(tid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.subtasks s where s.task_id = tid and s.assigned_to_id = public.my_member_id())
+$$;
+create or replace function public.task_assignee(tid uuid) returns uuid
+language sql stable security definer set search_path = public as $$
+  select assigned_to_id from public.tasks where id = tid
+$$;
 create or replace function public.can_see_task(tid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.tasks t where t.id = tid and (
     public.is_manager_or_admin() or t.assigned_to_id = public.my_member_id()))
+  or public.has_subtask_on(tid)
+$$;
+create or replace function public.can_add_subtask(tid uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.my_tier() <> 'guest' and exists (select 1 from public.tasks t where t.id = tid and not t.is_deleted and (
+    public.is_manager_or_admin() or t.assigned_to_id = public.my_member_id() or public.has_subtask_on(tid)))
 $$;
 
+create policy subtasks_read on public.subtasks for select to authenticated
+  using (public.can_see_task(task_id) or assigned_to_id = public.my_member_id());
+create policy subtasks_insert on public.subtasks for insert to authenticated
+  with check (created_by = public.my_member_id() and public.can_add_subtask(task_id));
+create policy subtasks_update on public.subtasks for update to authenticated
+  using (public.my_tier() <> 'guest' and (public.is_admin() or assigned_to_id = public.my_member_id()
+         or created_by = public.my_member_id() or public.task_assignee(task_id) = public.my_member_id()))
+  with check (public.my_tier() <> 'guest');
+create policy subtasks_delete on public.subtasks for delete to authenticated
+  using (public.my_tier() <> 'guest' and (public.is_admin() or created_by = public.my_member_id()
+         or public.task_assignee(task_id) = public.my_member_id()));
+
+-- Who may change what: done / not done = the subtask's assignee, the task's assignee or an admin;
+-- title and assignee = whoever added it, the task's assignee or an admin.
+create or replace function public.subtasks_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare me uuid := public.my_member_id(); ta uuid := public.task_assignee(new.task_id); adm boolean := public.is_admin();
+begin
+  if tg_op = 'INSERT' then
+    new.created_by := coalesce(new.created_by, me);
+    return new;
+  end if;
+  if new.task_id <> old.task_id then raise exception 'A subtask cannot move to another task'; end if;
+  if new.is_done is distinct from old.is_done then
+    if not (adm or me = old.assigned_to_id or me = ta) then
+      raise exception 'Only the person it is assigned to, the task owner or an admin can mark a subtask done';
+    end if;
+    new.done_at := case when new.is_done then now() else null end;
+    new.done_by := case when new.is_done then me else null end;
+  end if;
+  if new.title is distinct from old.title or new.assigned_to_id is distinct from old.assigned_to_id then
+    if not (adm or me = old.created_by or me = ta) then
+      raise exception 'Only whoever added the subtask, the task owner or an admin can change it';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger subtasks_bi before insert or update on public.subtasks for each row execute function public.subtasks_guard();
+
+-- Timeline entries
+create or replace function public.subtasks_log() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare t public.tasks; who text;
+begin
+  select * into t from public.tasks where id = coalesce(new.task_id, old.task_id);
+  if t.id is null then return null; end if;
+  if tg_op = 'INSERT' then
+    select full_name into who from public.team_members where id = new.assigned_to_id;
+    perform public.log_event(t, 'field_changed', 'Subtask added: ' || new.title || ' → ' || coalesce(who, '—'), 'Subtask', null, new.title);
+  elsif tg_op = 'UPDATE' and new.is_done is distinct from old.is_done then
+    perform public.log_event(t, 'field_changed', case when new.is_done then 'Subtask done: ' else 'Subtask reopened: ' end || new.title,
+                             'Subtask', case when new.is_done then 'Open' else 'Done' end, case when new.is_done then 'Done' else 'Open' end);
+  elsif tg_op = 'UPDATE' and new.assigned_to_id is distinct from old.assigned_to_id then
+    select full_name into who from public.team_members where id = new.assigned_to_id;
+    perform public.log_event(t, 'field_changed', 'Subtask reassigned: ' || new.title || ' → ' || coalesce(who, '—'), 'Subtask', null, who);
+  elsif tg_op = 'DELETE' then
+    perform public.log_event(t, 'field_changed', 'Subtask removed: ' || old.title, 'Subtask', old.title, null);
+  end if;
+  return null;
+end $$;
+create trigger subtasks_ai after insert or update or delete on public.subtasks for each row execute function public.subtasks_log();
+
+-- A task that has subtasks is closed only by the person it is assigned to (or an admin).
+create or replace function public.guard_task_close() returns trigger
+language plpgsql set search_path = public as $$
+declare so public.statuses; sn public.statuses;
+begin
+  if new.status_id is distinct from old.status_id then
+    select * into so from public.statuses where id = old.status_id;
+    select * into sn from public.statuses where id = new.status_id;
+    if sn.is_closed and not so.is_closed and exists (select 1 from public.subtasks where task_id = new.id)
+       and not (public.is_admin() or public.my_member_id() = old.assigned_to_id or current_user not in ('authenticated','anon')) then
+      raise exception 'Only the person this task is assigned to can close it, because it has subtasks';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger tasks_close_rule before update on public.tasks for each row execute function public.guard_task_close();
+
+
+-- A task linked to a project always carries that project's company.
+create or replace function public.tasks_project_check() returns trigger
+language plpgsql set search_path = public as $$
+declare pc uuid;
+begin
+  if new.project_id is not null then
+    select company_id into pc from public.projects where id = new.project_id;
+    if pc is distinct from new.company_id then raise exception 'The task''s company must be the project''s company'; end if;
+  end if;
+  return new;
+end $$;
+create trigger tasks_project_chk before insert or update on public.tasks for each row execute function public.tasks_project_check();
+
 create policy tasks_read on public.tasks for select to authenticated
-  using (public.is_admin() or (not is_deleted and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id())));
+  using (public.is_admin() or (not is_deleted and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id() or public.has_subtask_on(id))));
 create policy tasks_insert on public.tasks for insert to authenticated with check (public.is_manager_or_admin());
 create policy tasks_update on public.tasks for update to authenticated
   using (public.my_tier() <> 'guest' and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id()))
@@ -776,7 +927,7 @@ begin
   loop
     execute format('revoke execute on function %s from public, anon', r.sig);
     if r.proname in ('log_event','log_val','guard_statuses','forbid_change','tasks_before_insert','tasks_before_update',
-                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings','guard_team_members','guard_companies') then
+                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings','guard_team_members','guard_companies','tasks_project_check','subtasks_guard','subtasks_log','guard_task_close') then
       execute format('revoke execute on function %s from authenticated', r.sig);
     else
       execute format('grant execute on function %s to authenticated', r.sig);

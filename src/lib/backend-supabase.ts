@@ -4,7 +4,7 @@ import type { Backend, BulkResult, LookupTable, Lookups } from "./backend";
 import { checkMemberChange } from "./access";
 import { addDays, todayPK } from "./dates";
 import type { AttentionGroup, DashboardData, DashFilters } from "./queries";
-import { BANDS, defaultCompanyId, type Member } from "./types";
+import { BANDS, defaultCompanyId, type Member, type Subtask } from "./types";
 import { buildSummary, type ImportPlan } from "./importer";
 import { RuleError, type DB, type FeedItem } from "./store";
 import type {
@@ -24,6 +24,7 @@ export const sb = supabase as unknown as SupabaseClient;
 const TABLE: Record<LookupTable, string> = {
   categories: "categories",
   companies: "companies",
+  projects: "projects",
   priorities: "priorities",
   statuses: "statuses",
   members: "team_members",
@@ -52,8 +53,9 @@ const nz = (v: unknown) => {
 
 /* ---- Lookups --------------------------------------------------------------- */
 async function lookups(): Promise<Lookups> {
-  const [co, cat, pri, st, mem, set] = await Promise.all([
+  const [co, pj, cat, pri, st, mem, set] = await Promise.all([
     sb.from("companies").select("*").order("sort_order"),
+    sb.from("projects").select("*").order("sort_order"),
     sb.from("categories").select("*").order("sort_order"),
     sb.from("priorities").select("*").order("rank"),
     sb.from("statuses").select("*").order("sort_order"),
@@ -67,6 +69,7 @@ async function lookups(): Promise<Lookups> {
     );
   return {
     companies: ok(co),
+    projects: ok(pj),
     categories: ok(cat),
     priorities: ok(pri),
     statuses: ok(st),
@@ -105,6 +108,9 @@ function toView(r: Record<string, unknown>, lk: Lookups): TaskView {
     category_icon: cat?.icon ?? "Briefcase",
     category_color: cat?.color ?? "#8792a2",
     company_name: String(r.company_name),
+    project_name: (r.project_name as string | null) ?? null,
+    subtask_total: Number(r.subtask_total ?? 0),
+    subtask_done: Number(r.subtask_done ?? 0),
     assignee_name: String(r.assignee_name),
     assignee_code: String(r.assignee_code),
     priority_name: String(r.priority_name),
@@ -127,6 +133,7 @@ export function applyFilters(q: Q, f: TaskFilters, today: string): Q {
   if (f.statusIds?.length) x = x.in("status_id", f.statusIds);
   if (f.categoryId) x = x.eq("category_id", f.categoryId);
   if (f.companyId) x = x.eq("company_id", f.companyId);
+  if (f.projectId) x = x.eq("project_id", f.projectId);
   if (f.assigneeId) x = x.eq("assigned_to_id", f.assigneeId);
   if (f.priorityId) x = x.eq("priority_id", f.priorityId);
   if (f.flag) x = x.eq("flag", f.flag);
@@ -251,7 +258,14 @@ export const supabaseBackend: Backend = {
     if (r.error) throw new RuleError(friendly(r.error));
     const d = r.data as {
       kpis: DashboardData["kpis"];
-      members?: { id: string; open: number; inProgress: number; closed: number }[];
+      members?: {
+        id: string;
+        open: number;
+        inProgress: number;
+        closed: number;
+        projects?: number;
+        subtasks?: number;
+      }[];
       categories: { id: string; open: number; closed: number }[];
       ageing: Record<string, number | string>[];
       attention: Record<
@@ -322,7 +336,15 @@ export const supabaseBackend: Backend = {
           const open = Number(x?.open ?? 0),
             inProgress = Number(x?.inProgress ?? 0),
             closed = Number(x?.closed ?? 0);
-          return { id: m.id, open, inProgress, closed, total: open + inProgress + closed };
+          return {
+            id: m.id,
+            open,
+            inProgress,
+            closed,
+            total: open + inProgress + closed,
+            projects: Number(x?.projects ?? 0),
+            subtasks: Number(x?.subtasks ?? 0),
+          };
         }),
       categories,
       ageing: [...rows, total] as DashboardData["ageing"],
@@ -457,6 +479,15 @@ export const supabaseBackend: Backend = {
     const raised = input.raised_date ?? todayPK();
     if (input.due_date && input.due_date < raised && !opts.allowDueBeforeRaised)
       throw new RuleError("Due date can't be before the raised date.");
+    // a task in a project always carries the project's company
+    const project = input.project_id
+      ? lk.projects.find((p) => p.id === input.project_id)
+      : undefined;
+    if (input.project_id && !project) throw new RuleError("Choose a project.");
+    for (const st of input.subtasks ?? []) {
+      if (!st.title.trim()) throw new RuleError("Give every subtask an activity.");
+      if (!st.assigned_to_id) throw new RuleError("Choose who each subtask is assigned to.");
+    }
     // The client-chosen id doubles as the idempotency key: a double-click inserts the same primary key twice.
     const id = opts.idempotencyKey ?? crypto.randomUUID();
     const ins = await sb.from("tasks").insert({
@@ -464,7 +495,8 @@ export const supabaseBackend: Backend = {
       title: input.title.trim(),
       details: input.details.trim(),
       category_id: input.category_id,
-      company_id: input.company_id,
+      company_id: project?.company_id ?? input.company_id,
+      project_id: project?.id ?? null,
       assigned_to_id: input.assigned_to_id,
       priority_id: input.priority_id,
       status_id: input.status_id,
@@ -482,6 +514,21 @@ export const supabaseBackend: Backend = {
         .insert({ task_id: id, note: String(nz(input.latest_update)), created_by: scope.memberId });
       if (up.error) throw new RuleError(friendly(up.error));
     }
+    if (!ins.error && input.subtasks?.length) {
+      const sr = await sb.from("subtasks").insert(
+        input.subtasks.map((st, i) => ({
+          task_id: id,
+          title: st.title.trim(),
+          assigned_to_id: st.assigned_to_id,
+          created_by: scope.memberId,
+          sort_order: i + 1,
+        })),
+      );
+      if (sr.error)
+        throw new RuleError(
+          `The task was created, but its subtasks were not: ${friendly(sr.error)}`,
+        );
+    }
     return viewById(id, lk);
   },
 
@@ -490,6 +537,10 @@ export const supabaseBackend: Backend = {
     const cur = ok(await sb.from("tasks").select("*").eq("id", id).maybeSingle()) as Task | null;
     if (!cur) throw new RuleError("Task not found.");
     const row: Record<string, unknown> = {};
+    if (patch.project_id && patch.project_id !== cur.project_id && patch.company_id === undefined) {
+      const pj = lk.projects.find((p) => p.id === patch.project_id);
+      if (pj) row.company_id = pj.company_id;
+    }
     for (const [k, v] of Object.entries(patch)) {
       if (v === undefined) continue;
       row[k] =
@@ -551,6 +602,91 @@ export const supabaseBackend: Backend = {
     const r = await sb.from("tasks").update({ is_deleted: true }).eq("id", id).select("id");
     if (r.error) throw new RuleError(friendly(r.error));
     if (!r.data?.length) throw new RuleError("Only an admin can delete tasks.");
+  },
+
+  async listSubtasks(_scope, taskId) {
+    const r = ok(
+      await sb
+        .from("subtasks")
+        .select("*")
+        .eq("task_id", taskId)
+        .order("sort_order")
+        .order("created_at"),
+    );
+    return r as unknown as Subtask[];
+  },
+
+  async mySubtasks(scope) {
+    const subs = ok(
+      await sb
+        .from("subtasks")
+        .select("*")
+        .eq("assigned_to_id", scope.memberId)
+        .order("created_at"),
+    ) as unknown as Subtask[];
+    if (!subs.length) return [];
+    const ids = [...new Set(subs.map((x) => x.task_id))];
+    const tasks = ok(
+      await sb.from("tasks_v").select("id,task_code,title,status_closed").in("id", ids),
+    ) as { id: string; task_code: string; title: string; status_closed: boolean }[];
+    const byTask = new Map(tasks.map((t) => [t.id, t]));
+    return subs
+      .filter((x) => byTask.has(x.task_id))
+      .map((x) => {
+        const t = byTask.get(x.task_id)!;
+        return { ...x, task_code: t.task_code, task_title: t.title, task_closed: t.status_closed };
+      })
+      .sort((a, b) => Number(a.is_done) - Number(b.is_done));
+  },
+
+  async addSubtask(scope, taskId, input) {
+    if (!input.title.trim()) throw new RuleError("Give the subtask an activity.");
+    if (!input.assigned_to_id) throw new RuleError("Choose who it is assigned to.");
+    const count = await sb
+      .from("subtasks")
+      .select("id", { count: "exact", head: true })
+      .eq("task_id", taskId);
+    const r = await sb
+      .from("subtasks")
+      .insert({
+        task_id: taskId,
+        title: input.title.trim(),
+        assigned_to_id: input.assigned_to_id,
+        created_by: scope.memberId,
+        sort_order: (count.count ?? 0) + 1,
+      })
+      .select("*")
+      .single();
+    if (r.error)
+      throw new RuleError(
+        /row-level security/.test(r.error.message)
+          ? "You can't add subtasks to this task."
+          : friendly(r.error),
+      );
+    return r.data as unknown as Subtask;
+  },
+
+  async updateSubtask(_scope, id, patch) {
+    const row: Record<string, unknown> = {};
+    if (patch.title !== undefined) {
+      if (!patch.title.trim()) throw new RuleError("Give the subtask an activity.");
+      row.title = patch.title.trim();
+    }
+    if (patch.assigned_to_id !== undefined) row.assigned_to_id = patch.assigned_to_id;
+    if (patch.is_done !== undefined) row.is_done = patch.is_done;
+    const r = await sb.from("subtasks").update(row).eq("id", id).select("*");
+    if (r.error) throw new RuleError(friendly(r.error));
+    if (!r.data?.length) throw new RuleError("You can't change this subtask.");
+    return r.data[0] as unknown as Subtask;
+  },
+
+  async deleteSubtask(_scope, id) {
+    const r = await sb.from("subtasks").delete().eq("id", id).select("id");
+    if (r.error) throw new RuleError(friendly(r.error));
+    if (!r.data?.length)
+      throw new RuleError(
+        "Only whoever added the subtask, the task owner or an admin can remove it.",
+      );
   },
 
   async bulkMoveCategory(_scope, ids, categoryId) {
@@ -640,13 +776,16 @@ export const supabaseBackend: Backend = {
     const col = {
       categories: "category_id",
       companies: "company_id",
+      projects: "project_id",
       priorities: "priority_id",
       statuses: "status_id",
     }[table];
     const used = await sb.from("tasks").select("id", { count: "exact", head: true }).eq(col, id);
     if (used.error) throw new RuleError(friendly(used.error));
     const lk = await cachedLookups();
-    const row = (lk[table] as { id: string; name: string }[]).find((x) => x.id === id);
+    const row = (lk[table as "companies"] as { id: string; name: string }[]).find(
+      (x) => x.id === id,
+    );
     if (table === "companies" && (row as unknown as { is_default?: boolean })?.is_default)
       throw new RuleError("Make another company the default before deleting this one.");
     if (used.count)

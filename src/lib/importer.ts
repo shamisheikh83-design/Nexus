@@ -467,6 +467,7 @@ export function buildPlan(inp: PlanInput, d: DB = getDB()): ImportPlan {
       task: {
         task_code: code,
         legacy_s_no: legacy || null,
+        project_id: null,
         title,
         details,
         category_id: cat,

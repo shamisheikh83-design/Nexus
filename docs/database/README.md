@@ -83,3 +83,10 @@ The fixed Responsibility Group (Ehtisham / Sir Munir / Others) is gone. Each tea
 ## Default company (2026-12-19)
 
 `companies.is_default` marks the one company new tasks and imports start with (kept to exactly one by the `guard_companies` trigger: switching it on elsewhere moves it; the default can't be unset, deactivated or deleted). `app_settings.default_company_id` and `default_assignee_id` are gone: there is no default assignee, and every active team member can be chosen in Assigned To. `migrations/2026-12-19-default-company.sql` carries the old setting across.
+
+## Projects and subtasks (2026-12-20)
+
+- `projects` (name, `company_id`, `assigned_to_id` = project lead, active). `tasks.project_id` is optional; a trigger keeps a task's company equal to its project's company.
+- `subtasks` (any number per task, each with an assignee, done/not done). Anyone with a subtask on a task can see the task and add more subtasks for anyone; a subtask is marked done by its assignee, the task's assignee or an admin; whoever added it, the task's assignee or an admin can edit or remove it. A task that has subtasks can only be closed by the person it is assigned to (or an admin). Guests can't add or change anything. Subtask events appear on the task timeline.
+- `tasks_v` carries `project_name`, `subtask_total` and `subtask_done`; `dashboard_data` returns `projects` and `subtasks` per member for the member cards.
+- Migration: `migrations/2026-12-20-projects-subtasks.sql` (checked against the previous schema on a scratch PostgreSQL).

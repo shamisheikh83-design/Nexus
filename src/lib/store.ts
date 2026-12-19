@@ -6,6 +6,9 @@ import type {
   BandKey,
   Category,
   Company,
+  Project,
+  Subtask,
+  SubtaskRow,
   EventType,
   Flag,
   ImportBatch,
@@ -32,6 +35,8 @@ import type {
 export interface DB {
   version: 1;
   companies: Company[];
+  projects: Project[];
+  subtasks: Subtask[];
   categories: Category[];
   priorities: Priority[];
   statuses: Status[];
@@ -120,6 +125,8 @@ export function seed(): DB {
   return {
     version: 1,
     companies: [co],
+    projects: [],
+    subtasks: [],
     categories,
     priorities: [pr("High", 1, "#d9534f"), pr("Medium", 2, "#d99a35"), pr("Low", 3, "#8792a2")],
     statuses: [
@@ -156,6 +163,9 @@ export function getDB(): DB {
       if (raw) {
         db = JSON.parse(raw) as DB;
         db.members.forEach(migrateMember);
+        db.projects ??= [];
+        db.subtasks ??= [];
+        db.tasks.forEach((t) => (t.project_id ??= null));
         return db;
       }
     } catch {
@@ -288,6 +298,9 @@ export function enrich(t: Task, d: DB = getDB(), today = todayPK()): TaskView {
     category_icon: cat?.icon ?? "Briefcase",
     category_color: cat?.color ?? "#8792a2",
     company_name: co?.name ?? "—",
+    project_name: (t.project_id && byId(d.projects, t.project_id)?.name) || null,
+    subtask_total: d.subtasks.filter((x) => x.task_id === t.id).length,
+    subtask_done: d.subtasks.filter((x) => x.task_id === t.id && x.is_done).length,
     assignee_name: who?.full_name ?? "—",
     assignee_code: who?.short_code ?? "—",
     priority_name: pri?.name ?? "—",
@@ -306,8 +319,17 @@ export function enrich(t: Task, d: DB = getDB(), today = todayPK()): TaskView {
 /* ------------------------------------------------------------------ */
 export const isAdmin = (r: Role) => r === "admin";
 const isManagerTier = (r: Role) => r === "admin" || r === "manager";
+/** Anyone with a subtask on a task can see the task. */
+const hasSubtaskOn = (scope: Scope, t: Task) =>
+  getDB().subtasks.some((x) => x.task_id === t.id && x.assigned_to_id === scope.memberId);
 export function canSeeTask(scope: Scope, t: Task) {
-  return isManagerTier(scope.role) || t.assigned_to_id === scope.memberId;
+  return isManagerTier(scope.role) || t.assigned_to_id === scope.memberId || hasSubtaskOn(scope, t);
+}
+/** Changing the task itself (not just seeing it). */
+export function canWriteTask(scope: Scope, t: Task) {
+  return (
+    scope.role !== "guest" && (isManagerTier(scope.role) || t.assigned_to_id === scope.memberId)
+  );
 }
 export function scopedTasks(scope: Scope, d: DB = getDB()) {
   return d.tasks.filter((t) => !t.is_deleted && canSeeTask(scope, t));
@@ -408,11 +430,15 @@ export interface NewTaskInput {
   details: string;
   category_id: string;
   company_id: string;
+  /** optional; when set, the task takes the project's company */
+  project_id?: string | null;
   assigned_to_id: string;
   priority_id: string;
   status_id: string;
   due_date?: string | null;
   raised_date?: string;
+  /** subtasks to create with the task */
+  subtasks?: { title: string; assigned_to_id: string }[];
   latest_update?: string | null;
   next_step?: string | null;
   mjt_job_id?: string | null;
@@ -430,6 +456,7 @@ export function validateCommon(
     details?: string;
     category_id?: string;
     company_id?: string;
+    project_id?: string | null;
     assigned_to_id?: string;
     priority_id?: string;
     status_id?: string;
@@ -442,6 +469,12 @@ export function validateCommon(
     throw new RuleError("Choose a category.");
   if (i.company_id !== undefined && !byId(d.companies, i.company_id))
     throw new RuleError("Choose a company.");
+  if (i.project_id) {
+    const pj = byId(d.projects, i.project_id);
+    if (!pj) throw new RuleError("Choose a project.");
+    if (i.company_id !== undefined && pj.company_id !== i.company_id)
+      throw new RuleError("The task's company must be the project's company.");
+  }
   if (i.assigned_to_id !== undefined && !byId(d.members, i.assigned_to_id))
     throw new RuleError("Choose who it is assigned to.");
   if (i.priority_id !== undefined && !byId(d.priorities, i.priority_id))
@@ -463,7 +496,16 @@ export function createTask(
     const t = existing && d.tasks.find((x) => x.id === existing);
     if (t) return enrich(t, d);
   }
+  // a task in a project always carries the project's company
+  const project = input.project_id ? byId(d.projects, input.project_id) : undefined;
+  if (input.project_id && !project) throw new RuleError("Choose a project.");
+  if (project) input = { ...input, company_id: project.company_id };
   validateCommon(d, input);
+  for (const st of input.subtasks ?? []) {
+    if (!st.title.trim()) throw new RuleError("Give every subtask an activity.");
+    if (!byId(d.members, st.assigned_to_id))
+      throw new RuleError("Choose who each subtask is assigned to.");
+  }
   const today = todayPK();
   const raised = input.raised_date ?? today;
   const due = clean(input.due_date);
@@ -480,6 +522,7 @@ export function createTask(
     details: input.details.trim(),
     category_id: input.category_id,
     company_id: input.company_id,
+    project_id: project?.id ?? null,
     assigned_to_id: input.assigned_to_id,
     priority_id: input.priority_id,
     status_id: input.status_id,
@@ -503,6 +546,8 @@ export function createTask(
   log(d, t, "created", `Task created by ${actor.full_name}`, actor.id, { at: now });
   const note = clean(input.latest_update);
   if (note) pushUpdate(d, t, note, actor.id, "app", now);
+  for (const st of input.subtasks ?? [])
+    pushSubtask(d, t, st.title, st.assigned_to_id, actor.id, now);
   commit();
   return enrich(t, d);
 }
@@ -540,6 +585,7 @@ export function addProgress(scope: Scope, taskId: string, note: string, asCorrec
   const t = d.tasks.find((x) => x.id === taskId && !x.is_deleted);
   need(!!t && canSeeTask(scope, t));
   need(scope.role !== "guest", "Guests have read-only access.");
+  // anyone working on the task (including a subtask assignee) can add a progress note
   const text = note.trim();
   if (!text) throw new RuleError("Write the update first.");
   const body = asCorrection && isAdmin(scope.role) ? `Correction: ${text}` : text;
@@ -555,6 +601,7 @@ const TRACKED: { key: keyof Task; label: string }[] = [
   { key: "details", label: "Details" },
   { key: "category_id", label: "Category" },
   { key: "company_id", label: "Company" },
+  { key: "project_id", label: "Project" },
   { key: "assigned_to_id", label: "Assigned To" },
   { key: "priority_id", label: "Priority" },
   { key: "status_id", label: "Status" },
@@ -570,6 +617,8 @@ function human(d: DB, key: keyof Task, v: unknown): string {
       return byId(d.categories, s)?.name ?? s;
     case "company_id":
       return byId(d.companies, s)?.name ?? s;
+    case "project_id":
+      return byId(d.projects, s)?.name ?? s;
     case "assigned_to_id":
       return byId(d.members, s)?.full_name ?? s;
     case "priority_id":
@@ -590,6 +639,7 @@ export type TaskPatch = Partial<
     | "details"
     | "category_id"
     | "company_id"
+    | "project_id"
     | "assigned_to_id"
     | "priority_id"
     | "status_id"
@@ -616,6 +666,10 @@ export function updateTask(
   const t = d.tasks.find((x) => x.id === taskId && !x.is_deleted);
   need(!!t && canSeeTask(scope, t), "Task not found.");
   need(scope.role !== "guest", "Guests have read-only access.");
+  need(
+    canWriteTask(scope, t!),
+    "Only the person this task is assigned to, or a manager, can change it.",
+  );
   if (scope.role === "user")
     need(
       patch.assigned_to_id === undefined || patch.assigned_to_id === t!.assigned_to_id,
@@ -632,7 +686,21 @@ export function updateTask(
           : v.trim()
         : v;
   }
+  // choosing a project moves the task to the project's company
+  if (
+    patch.project_id &&
+    patch.project_id !== before.project_id &&
+    patch.company_id === undefined
+  ) {
+    const pj = byId(d.projects, patch.project_id);
+    if (pj) next.company_id = pj.company_id;
+  }
   validateCommon(d, next);
+  if (next.project_id) {
+    const pj = byId(d.projects, next.project_id);
+    if (pj && pj.company_id !== next.company_id)
+      throw new RuleError("The task's company must be the project's company.");
+  }
   if (
     next.due_date &&
     next.due_date < next.raised_date &&
@@ -652,6 +720,17 @@ export function updateTask(
     if (newStatus.system_key === "cancelled" && !opts.reason?.trim())
       throw new RuleError("Add a short reason to cancel this task.");
   }
+  // a task that has subtasks is closed only by the person it is assigned to (or an admin)
+  if (
+    statusChanged &&
+    !oldStatus.is_closed &&
+    newStatus.is_closed &&
+    d.subtasks.some((x) => x.task_id === before.id) &&
+    !(isAdmin(scope.role) || scope.memberId === before.assigned_to_id)
+  )
+    throw new RuleError(
+      `Only ${memberName(before.assigned_to_id)}, who this task is assigned to, can close it because it has subtasks.`,
+    );
   let closedOn = before.closed_on;
   if (statusChanged) {
     if (!oldStatus.is_closed && newStatus.is_closed) {
@@ -752,6 +831,7 @@ export function matchesFilters(t: TaskView, f: TaskFilters, today = todayPK()): 
   if (f.statusIds?.length && !f.statusIds.includes(t.status_id)) return false;
   if (f.categoryId && t.category_id !== f.categoryId) return false;
   if (f.companyId && t.company_id !== f.companyId) return false;
+  if (f.projectId && t.project_id !== f.projectId) return false;
   if (f.assigneeId && t.assigned_to_id !== f.assigneeId) return false;
   if (f.priorityId && t.priority_id !== f.priorityId) return false;
   if (f.flag && t.flag !== f.flag) return false;
@@ -922,7 +1002,7 @@ export function feedFor(scope: Scope, taskId?: string): FeedItem[] {
 /* ------------------------------------------------------------------ */
 /* Settings & lookups CRUD (admin). Every change writes audit_log.      */
 /* ------------------------------------------------------------------ */
-type Cfg = "companies" | "categories" | "priorities" | "statuses" | "members";
+type Cfg = "companies" | "projects" | "categories" | "priorities" | "statuses" | "members";
 export function saveLookup<T extends { id: string }>(
   scope: Scope,
   table: Cfg,
@@ -946,6 +1026,18 @@ export function saveLookup<T extends { id: string }>(
     (x) => x.id !== row.id && nameOf(x) === String(label).trim().toLowerCase(),
   );
   if (dupe) throw new RuleError(`"${String(label).trim()}" already exists.`);
+  if (table === "projects") {
+    const cur = row.id ? (list as unknown as Project[]).find((x) => x.id === row.id) : undefined;
+    const next = { ...cur, ...(row as Partial<Project>) } as Project;
+    if (!next.company_id || !byId(d.companies, next.company_id))
+      throw new RuleError("Choose the company this project belongs to.");
+    if (next.assigned_to_id && !byId(d.members, next.assigned_to_id))
+      throw new RuleError("Choose a team member for the project lead.");
+    // tasks keep their project's company, so a project can't move to another company once it has tasks
+    if (cur && cur.company_id !== next.company_id && d.tasks.some((t) => t.project_id === cur.id))
+      throw new RuleError("This project has tasks, so it can't move to another company.");
+    (row as Partial<Project>).assigned_to_id = next.assigned_to_id ?? null;
+  }
   if (table === "companies") {
     const cos = list as unknown as Company[];
     const before = row.id ? cos.find((c) => c.id === row.id) : undefined;
@@ -1007,13 +1099,14 @@ export function saveLookup<T extends { id: string }>(
   return saved;
 }
 export function lookupInUse(
-  table: "categories" | "companies" | "priorities" | "statuses" | "members",
+  table: "categories" | "companies" | "projects" | "priorities" | "statuses" | "members",
   id: string,
 ) {
   const d = getDB();
   const key = {
     categories: "category_id",
     companies: "company_id",
+    projects: "project_id",
     priorities: "priority_id",
     statuses: "status_id",
     members: "assigned_to_id",
@@ -1022,7 +1115,7 @@ export function lookupInUse(
 }
 export function deleteLookup(
   scope: Scope,
-  table: "categories" | "companies" | "priorities" | "statuses",
+  table: "categories" | "companies" | "projects" | "priorities" | "statuses",
   id: string,
 ) {
   need(isAdmin(scope.role));
@@ -1034,11 +1127,14 @@ export function deleteLookup(
     throw new RuleError("Make another company the default before deleting this one.");
   if (table === "statuses" && row!.system_key)
     throw new RuleError("System statuses can't be deleted.");
+  if (table === "companies" && d.projects.some((p) => p.company_id === id))
+    throw new RuleError("This company has projects. Move or delete them first.");
   const n = d.tasks.filter(
     (t) =>
       ({
         categories: t.category_id,
         companies: t.company_id,
+        projects: t.project_id,
         priorities: t.priority_id,
         statuses: t.status_id,
       })[table] === id,
@@ -1053,7 +1149,7 @@ export function deleteLookup(
 }
 export function reorder(
   scope: Scope,
-  table: "categories" | "companies" | "statuses",
+  table: "categories" | "companies" | "projects" | "statuses",
   ids: string[],
 ) {
   need(isAdmin(scope.role));
@@ -1112,4 +1208,175 @@ if (typeof window !== "undefined" && import.meta.env?.DEV) {
     wipeLocalData,
     statusByKey,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Subtasks                                                            */
+/* ------------------------------------------------------------------ */
+function pushSubtask(
+  d: DB,
+  t: Task,
+  title: string,
+  assignedTo: string,
+  actor: string | null,
+  at: string,
+): Subtask {
+  const st: Subtask = {
+    id: uid(),
+    task_id: t.id,
+    title: title.trim(),
+    assigned_to_id: assignedTo,
+    is_done: false,
+    done_at: null,
+    done_by: null,
+    created_by: actor,
+    created_at: at,
+    sort_order: d.subtasks.filter((x) => x.task_id === t.id).length + 1,
+  };
+  d.subtasks.push(st);
+  log(d, t, "field_changed", `Subtask added: ${st.title} → ${memberName(assignedTo)}`, actor, {
+    field_name: "Subtask",
+    old_value: null,
+    new_value: st.title,
+    at,
+  });
+  return st;
+}
+const subtaskCtx = (scope: Scope, subtaskId: string) => {
+  const d = getDB();
+  const st = d.subtasks.find((x) => x.id === subtaskId);
+  need(!!st, "Subtask not found.");
+  const t = d.tasks.find((x) => x.id === st!.task_id && !x.is_deleted);
+  need(!!t && canSeeTask(scope, t), "Subtask not found.");
+  need(scope.role !== "guest", "Guests have read-only access.");
+  return { d, st: st!, t: t! };
+};
+
+export function listSubtasks(scope: Scope, taskId: string): Subtask[] {
+  const d = getDB();
+  const t = d.tasks.find((x) => x.id === taskId && !x.is_deleted);
+  need(!!t && canSeeTask(scope, t), "Task not found.");
+  return d.subtasks.filter((x) => x.task_id === taskId).sort((a, b) => a.sort_order - b.sort_order);
+}
+
+/** Managers and admins, the task's assignee, and anyone with a subtask on it can add subtasks (to anyone). */
+export function canAddSubtask(scope: Scope, t: Task) {
+  return (
+    scope.role !== "guest" &&
+    (isManagerTier(scope.role) || t.assigned_to_id === scope.memberId || hasSubtaskOn(scope, t))
+  );
+}
+export function addSubtask(
+  scope: Scope,
+  taskId: string,
+  input: { title: string; assigned_to_id: string },
+): Subtask {
+  const d = getDB();
+  const actor = actorOf(scope);
+  const t = d.tasks.find((x) => x.id === taskId && !x.is_deleted);
+  need(!!t && canSeeTask(scope, t), "Task not found.");
+  need(scope.role !== "guest", "Guests have read-only access.");
+  need(canAddSubtask(scope, t!), "You can't add subtasks to this task.");
+  if (!input.title.trim()) throw new RuleError("Give the subtask an activity.");
+  if (!byId(d.members, input.assigned_to_id)) throw new RuleError("Choose who it is assigned to.");
+  const st = pushSubtask(d, t!, input.title, input.assigned_to_id, actor.id, nowISO());
+  commit();
+  return st;
+}
+export function updateSubtask(
+  scope: Scope,
+  subtaskId: string,
+  patch: { title?: string; assigned_to_id?: string; is_done?: boolean },
+): Subtask {
+  const { d, st, t } = subtaskCtx(scope, subtaskId);
+  const actor = actorOf(scope);
+  const admin = isAdmin(scope.role);
+  const owner = t.assigned_to_id === scope.memberId;
+  const now = nowISO();
+  if (patch.is_done !== undefined && patch.is_done !== st.is_done) {
+    need(
+      admin || owner || st.assigned_to_id === scope.memberId,
+      "Only the person it is assigned to, the task owner or an admin can mark a subtask done.",
+    );
+    st.is_done = patch.is_done;
+    st.done_at = patch.is_done ? now : null;
+    st.done_by = patch.is_done ? actor.id : null;
+    log(
+      d,
+      t,
+      "field_changed",
+      `${patch.is_done ? "Subtask done" : "Subtask reopened"}: ${st.title}`,
+      actor.id,
+      {
+        field_name: "Subtask",
+        old_value: patch.is_done ? "Open" : "Done",
+        new_value: patch.is_done ? "Done" : "Open",
+        at: now,
+      },
+    );
+  }
+  const retitle = patch.title !== undefined && patch.title.trim() !== st.title;
+  const reassign = patch.assigned_to_id !== undefined && patch.assigned_to_id !== st.assigned_to_id;
+  if (retitle || reassign) {
+    need(
+      admin || owner || st.created_by === scope.memberId,
+      "Only whoever added the subtask, the task owner or an admin can change it.",
+    );
+    if (retitle) {
+      if (!patch.title!.trim()) throw new RuleError("Give the subtask an activity.");
+      st.title = patch.title!.trim();
+    }
+    if (reassign) {
+      if (!byId(d.members, patch.assigned_to_id!))
+        throw new RuleError("Choose who it is assigned to.");
+      st.assigned_to_id = patch.assigned_to_id!;
+      log(
+        d,
+        t,
+        "field_changed",
+        `Subtask reassigned: ${st.title} → ${memberName(st.assigned_to_id)}`,
+        actor.id,
+        {
+          field_name: "Subtask",
+          new_value: memberName(st.assigned_to_id),
+          at: now,
+        },
+      );
+    }
+  }
+  commit();
+  return st;
+}
+export function deleteSubtask(scope: Scope, subtaskId: string) {
+  const { d, st, t } = subtaskCtx(scope, subtaskId);
+  need(
+    isAdmin(scope.role) || t.assigned_to_id === scope.memberId || st.created_by === scope.memberId,
+    "Only whoever added the subtask, the task owner or an admin can remove it.",
+  );
+  d.subtasks.splice(d.subtasks.indexOf(st), 1);
+  log(d, t, "field_changed", `Subtask removed: ${st.title}`, scope.memberId, {
+    field_name: "Subtask",
+    old_value: st.title,
+    at: nowISO(),
+  });
+  commit();
+}
+/** Subtasks assigned to the signed-in person, with their task. */
+export function mySubtasks(scope: Scope): SubtaskRow[] {
+  const d = getDB();
+  const out: SubtaskRow[] = [];
+  for (const st of d.subtasks) {
+    if (st.assigned_to_id !== scope.memberId) continue;
+    const t = d.tasks.find((x) => x.id === st.task_id && !x.is_deleted);
+    if (!t) continue;
+    out.push({
+      ...st,
+      task_code: t.task_code,
+      task_title: t.title,
+      task_closed: !!byId(d.statuses, t.status_id)?.is_closed,
+    });
+  }
+  return out.sort(
+    (a, b) => Number(a.is_done) - Number(b.is_done) || a.created_at.localeCompare(b.created_at),
+  );
 }

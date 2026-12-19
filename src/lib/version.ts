@@ -1,6 +1,6 @@
 /** Product version and release notes. Bump APP_VERSION with each release; build facts are injected at build time. */
 export const APP_NAME = "Nexus";
-export const APP_VERSION = "1.7.0";
+export const APP_VERSION = "1.8.0";
 export const BUILD_TIME = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";
 export const BUILD_SHA = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
 export const BUILD_NUMBER = typeof __BUILD_NUMBER__ === "string" ? __BUILD_NUMBER__ : "0";
@@ -12,6 +12,16 @@ export interface Release {
   notes: string[];
 }
 export const RELEASES: Release[] = [
+  {
+    version: "1.8.0",
+    date: "2026-12-20",
+    notes: [
+      "Projects: each belongs to a company and can be assigned to a team member; tasks can be linked to a project, which sets the company",
+      "Subtasks on every task: any number, each with an assignee; assignees can add more; a task with subtasks is closed by the person it is assigned to",
+      "My Tasks is now My Projects / Tasks and also lists projects and subtasks assigned to you",
+      "Member cards on the dashboard also count projects led and open subtasks",
+    ],
+  },
   {
     version: "1.7.0",
     date: "2026-12-20",

@@ -212,8 +212,20 @@ function Cell({ col, t }: { col: string; t: TaskView }) {
       return <span className="font-medium text-slate">{t.task_code}</span>;
     case "task":
       return (
-        <span className={cn("line-clamp-2 font-medium", muted && "text-muted-foreground")}>
-          {t.title}
+        <span className="block">
+          <span className={cn("line-clamp-2 font-medium", muted && "text-muted-foreground")}>
+            {t.title}
+          </span>
+          {(t.project_name || t.subtask_total > 0) && (
+            <span className="meta mt-0.5 flex flex-wrap items-center gap-x-2">
+              {t.project_name && <span title="Project">▸ {t.project_name}</span>}
+              {t.subtask_total > 0 && (
+                <span title="Subtasks done">
+                  {t.subtask_done}/{t.subtask_total} subtasks
+                </span>
+              )}
+            </span>
+          )}
         </span>
       );
     case "category":

@@ -7,8 +7,10 @@ import type {
   Company,
   Member,
   Priority,
+  Project,
   Scope,
   Settings,
+  Subtask,
   Status,
   TaskFilters,
   TaskView,
@@ -17,6 +19,7 @@ import type {
 /** Reference data every aggregate needs. The local DB and the Supabase backend both provide it. */
 export interface Lookups {
   companies: Company[];
+  projects: Project[];
   categories: Category[];
   priorities: Priority[];
   statuses: Status[];
@@ -140,6 +143,11 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
         inProgress,
         closed: closedN,
         total: openOther + inProgress + closedN,
+        // projects led by this person, and subtasks still open that are assigned to them
+        projects: (d.projects ?? []).filter((p) => p.is_active && p.assigned_to_id === m.id).length,
+        subtasks: ((d as { subtasks?: Subtask[] }).subtasks ?? []).filter(
+          (x) => x.assigned_to_id === m.id && !x.is_done,
+        ).length,
       };
     });
   const categories = d.categories

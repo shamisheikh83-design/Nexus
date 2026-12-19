@@ -6,6 +6,7 @@ const lookups = (): Lookups => {
   const d = S.getDB();
   return {
     companies: d.companies,
+    projects: d.projects,
     categories: d.categories,
     priorities: d.priorities,
     statuses: d.statuses,
@@ -45,6 +46,11 @@ export const localBackend: Backend = {
   bulkMoveCategory: async (scope, ids, categoryId) =>
     bulk(ids, (id) => void S.updateTask(scope, id, { category_id: categoryId })),
   bulkDelete: async (scope, ids) => bulk(ids, (id) => S.softDeleteTask(scope, id)),
+  listSubtasks: async (scope, taskId) => S.listSubtasks(scope, taskId),
+  mySubtasks: async (scope) => S.mySubtasks(scope),
+  addSubtask: async (scope, taskId, input) => S.addSubtask(scope, taskId, input),
+  updateSubtask: async (scope, id, patch) => S.updateSubtask(scope, id, patch),
+  deleteSubtask: async (scope, id) => S.deleteSubtask(scope, id),
   saveLookup: async (scope, table, row) => {
     S.saveLookup(scope, table, row as never);
   },

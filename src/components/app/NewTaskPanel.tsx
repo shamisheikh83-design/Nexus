@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown } from "@/lib/icons";
+import { ChevronDown, Plus, Trash2 } from "@/lib/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ const schema = z
     details: z.string().trim().min(1, "Details / action is required"),
     category_id: z.string().min(1, "Choose a category"),
     company_id: z.string().min(1, "Choose a company"),
+    project_id: z.string().optional(),
     assigned_to_id: z.string().min(1, "Choose who it is assigned to"),
     priority_id: z.string().min(1, "Choose a priority"),
     status_id: z.string().min(1, "Choose a status"),
@@ -34,6 +35,12 @@ const schema = z
     latest_update: z.string().optional(),
     next_step: z.string().optional(),
     mjt_job_id: z.string().optional(),
+    subtasks: z.array(
+      z.object({
+        title: z.string().trim().min(1, "Give the subtask an activity"),
+        assigned_to_id: z.string().min(1, "Choose who it is assigned to"),
+      }),
+    ),
   })
   .refine((v) => !v.due_date || v.due_date >= todayPK(), {
     path: ["due_date"],
@@ -69,6 +76,8 @@ export function NewTaskPanel({
       details: "",
       category_id: cat ?? "",
       company_id: defaultCompanyId(lk.companies),
+      project_id: "",
+      subtasks: [],
       assigned_to_id: member?.id ?? "",
       priority_id: lk.priorities.find((p) => p.rank === 2)?.id ?? lk.priorities[0]?.id ?? "",
       status_id: lk.statuses.find((s) => s.system_key === "not_started")?.id ?? "",
@@ -93,7 +102,12 @@ export function NewTaskPanel({
     formState: { errors },
     getValues,
     setFocus,
+    setValue,
+    watch,
   } = form;
+  const subs = useFieldArray({ control, name: "subtasks" });
+  const projectId = watch("project_id");
+  const selectedProject = lk.projects.find((p) => p.id === projectId);
   useEffect(() => {
     if (open) {
       reset(initial);
@@ -128,6 +142,8 @@ export function NewTaskPanel({
             details: v.details,
             category_id: v.category_id,
             company_id: v.company_id,
+            project_id: v.project_id || null,
+            subtasks: v.subtasks,
             assigned_to_id: v.assigned_to_id,
             priority_id: v.priority_id,
             status_id: v.status_id,
@@ -147,6 +163,7 @@ export function NewTaskPanel({
             ...initial,
             category_id: keep.category_id,
             company_id: keep.company_id,
+            project_id: keep.project_id,
             assigned_to_id: keep.assigned_to_id,
             priority_id: keep.priority_id,
             status_id: keep.status_id,
@@ -261,7 +278,35 @@ export function NewTaskPanel({
                   ariaLabel="Company"
                   value={field.value}
                   onChange={field.onChange}
+                  disabled={!!selectedProject}
                   options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
+                />
+              )}
+            />
+            {selectedProject && <p className="meta mt-1">Set by the project</p>}
+          </Field>
+          <Field label="Project" error={errors.project_id?.message}>
+            <Controller
+              control={control}
+              name="project_id"
+              render={({ field }) => (
+                <Combobox
+                  ariaLabel="Project"
+                  allowClear
+                  placeholder="No project"
+                  searchPlaceholder="Search projects…"
+                  value={field.value}
+                  onChange={(v) => {
+                    field.onChange(v);
+                    // choosing a project selects the company it belongs to
+                    const pj = lk.projects.find((p) => p.id === v);
+                    if (pj) setValue("company_id", pj.company_id, { shouldValidate: true });
+                  }}
+                  options={lk.projects.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    hint: lk.companies.find((c) => c.id === p.company_id)?.name,
+                  }))}
                 />
               )}
             />
@@ -333,6 +378,67 @@ export function NewTaskPanel({
             />
           </Field>
         </div>
+        <section aria-label="Subtasks" className="space-y-2.5 rounded-lg border p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold">
+              Subtasks{subs.fields.length ? ` (${subs.fields.length})` : ""}
+            </h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                subs.append({ title: "", assigned_to_id: getValues("assigned_to_id") })
+              }
+              className="max-md:min-h-11"
+            >
+              <Plus />
+              Add subtask
+            </Button>
+          </div>
+          {subs.fields.length === 0 && (
+            <p className="meta">Break the task into parts and give each one its own assignee.</p>
+          )}
+          {subs.fields.map((f, i) => (
+            <div key={f.id} className="grid gap-2 sm:grid-cols-[1fr_11rem_auto] sm:items-start">
+              <div>
+                <Input
+                  aria-label={`Subtask ${i + 1} activity`}
+                  placeholder="Activity"
+                  className="max-md:min-h-11"
+                  {...register(`subtasks.${i}.title` as const)}
+                />
+                {errors.subtasks?.[i]?.title && (
+                  <p role="alert" className="mt-1 text-[12px] text-st-red">
+                    {errors.subtasks[i]!.title!.message}
+                  </p>
+                )}
+              </div>
+              <Controller
+                control={control}
+                name={`subtasks.${i}.assigned_to_id` as const}
+                render={({ field }) => (
+                  <Combobox
+                    ariaLabel={`Subtask ${i + 1} assigned to`}
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={people}
+                  />
+                )}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove subtask ${i + 1}`}
+                onClick={() => subs.remove(i)}
+                className="size-9 max-md:size-11"
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          ))}
+        </section>
         <div className="rounded-lg border">
           <button
             type="button"

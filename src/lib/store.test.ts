@@ -21,6 +21,10 @@ import {
   reopenTask,
   resetDB,
   RuleError,
+  addSubtask,
+  listSubtasks,
+  mySubtasks,
+  updateSubtask,
   deleteLookup,
   saveLookup,
   statusByKey,
@@ -513,5 +517,142 @@ describe("team member cards", () => {
       }).total,
     ).toBe(e.inProgress);
     expect(queryTasks(admin, { assigneeId: eht.id, state: "closed" }).total).toBe(e.closed);
+  });
+});
+
+describe("projects and subtasks", () => {
+  const person = (name: string, code: string, role: "user" | "intern" | "manager" = "user") =>
+    saveLookup(admin, "members", {
+      full_name: name,
+      short_code: code,
+      role,
+      access: "member",
+      user_id: "u-" + code,
+      is_active: true,
+    } as never) as unknown as { id: string };
+  const scopeOf = (id: string, role: Scope["role"] = "user"): Scope => ({
+    role,
+    access: "member",
+    memberId: id,
+  });
+
+  it("a task in a project takes the project's company", () => {
+    const d = getDB();
+    const other = saveLookup(admin, "companies", {
+      name: "Other Co",
+      short_code: "OTH",
+      is_active: true,
+      is_default: false,
+      sort_order: 2,
+    } as never) as unknown as { id: string };
+    const pj = saveLookup(admin, "projects", {
+      name: "Launch",
+      company_id: other.id,
+      assigned_to_id: d.members[1]!.id,
+      is_active: true,
+      sort_order: 1,
+    } as never) as unknown as { id: string };
+    const t = mk({ project_id: pj.id }); // base company is the default company
+    expect(t.company_id).toBe(other.id);
+    expect(t.project_name).toBe("Launch");
+    expect(() => saveLookup(admin, "projects", { name: "No company" } as never)).toThrow(/company/);
+    // moving an existing task into a project moves its company too
+    const t2 = mk({ title: "Plain" });
+    expect(t2.project_id).toBeNull();
+    const moved = updateTask(admin, t2.id, { project_id: pj.id });
+    expect(moved.company_id).toBe(other.id);
+    expect(() => updateTask(admin, moved.id, { company_id: d.companies[0]!.id })).toThrow(
+      /project's company/,
+    );
+    // a project with tasks can't be deleted or moved to another company
+    expect(() => deleteLookup(admin, "projects", pj.id)).toThrow(/use/);
+    expect(() => deleteLookup(admin, "companies", other.id)).toThrow(/projects/);
+  });
+
+  it("subtasks: any number, any assignee; a subtask assignee can add more; only the task's owner closes it", () => {
+    const d = getDB();
+    const a = person("Ann Owner", "AO");
+    const b = person("Bob Helper", "BH");
+    const c = person("Cy Third", "CT");
+    const e = person("Eve Fourth", "EF");
+    const parent = mk({
+      title: "Big task",
+      assigned_to_id: a.id,
+      subtasks: [
+        { title: "prep", assigned_to_id: b.id },
+        { title: "collect", assigned_to_id: c.id },
+      ],
+    });
+    expect(parent.subtask_total).toBe(2);
+
+    // Bob sees the task through his subtask but cannot change the task itself
+    const bob = scopeOf(b.id);
+    expect(getTaskByCode(bob, parent.task_code)?.id).toBe(parent.id);
+    expect(() => updateTask(bob, parent.id, { next_step: "x" })).toThrow(/assigned/);
+    // ...and adds a subtask for Eve
+    const added = addSubtask(bob, parent.id, { title: "review", assigned_to_id: e.id });
+    expect(added.created_by).toBe(b.id);
+    expect(listSubtasks(scopeOf(e.id), parent.id)).toHaveLength(3);
+    // any number
+    for (let i = 0; i < 20; i++)
+      addSubtask(scopeOf(a.id), parent.id, { title: "n" + i, assigned_to_id: c.id });
+    expect(listSubtasks(scopeOf(a.id), parent.id)).toHaveLength(23);
+
+    // done: the assignee, the task owner or an admin
+    const [prep, collect] = listSubtasks(scopeOf(a.id), parent.id);
+    expect(updateSubtask(bob, prep!.id, { is_done: true }).is_done).toBe(true);
+    expect(() => updateSubtask(bob, collect!.id, { is_done: true })).toThrow(/assigned to/);
+    expect(updateSubtask(scopeOf(a.id), collect!.id, { is_done: true }).done_by).toBe(a.id);
+    // only whoever added it, the owner or an admin edits it
+    expect(() => updateSubtask(scopeOf(c.id), added.id, { title: "mine now" })).toThrow(
+      /whoever added/,
+    );
+
+    // closing: only Ann (assigned to) or an admin, never a manager who isn't the assignee or a subtask assignee
+    const done = statusByKey("completed").id;
+    const mgr = person("Meg Manager", "MM", "manager");
+    expect(() => updateTask(scopeOf(mgr.id, "manager"), parent.id, { status_id: done })).toThrow(
+      /can close it/,
+    );
+    expect(updateTask(scopeOf(a.id), parent.id, { status_id: done }).state).toBe("Closed");
+    // a task without subtasks keeps the old rule (a manager may close it)
+    const plain = mk({ title: "Plain", assigned_to_id: a.id });
+    expect(updateTask(scopeOf(mgr.id, "manager"), plain.id, { status_id: done }).state).toBe(
+      "Closed",
+    );
+    // guests can't add
+    expect(() =>
+      addSubtask({ role: "guest", access: "guest", memberId: e.id }, parent.id, {
+        title: "g",
+        assigned_to_id: e.id,
+      }),
+    ).toThrow();
+    // the timeline records subtask events
+    const events = feedFor(admin, parent.id).map((f) => ("description" in f ? f.description : ""));
+    expect(events.some((x) => /Subtask added: prep/.test(x))).toBe(true);
+    expect(events.some((x) => /Subtask done: prep/.test(x))).toBe(true);
+    // My subtasks lists what's assigned to a person
+    expect(mySubtasks(bob).map((x) => x.title)).toEqual(["prep"]);
+    void d;
+  });
+
+  it("member cards count projects led and open subtasks", () => {
+    const d = getDB();
+    const x = person("Xan", "XN");
+    const t = mk({ assigned_to_id: d.members[0]!.id });
+    addSubtask(admin, t.id, { title: "s1", assigned_to_id: x.id });
+    addSubtask(admin, t.id, { title: "s2", assigned_to_id: x.id });
+    saveLookup(admin, "projects", {
+      name: "P1",
+      company_id: d.companies[0]!.id,
+      assigned_to_id: x.id,
+      is_active: true,
+      sort_order: 1,
+    } as never);
+    const card = dashboard(localCtx(admin), {}).members.find((m) => m.id === x.id)!;
+    expect(card.subtasks).toBe(2);
+    expect(card.projects).toBe(1);
+    updateSubtask(admin, listSubtasks(admin, t.id)[0]!.id, { is_done: true });
+    expect(dashboard(localCtx(admin), {}).members.find((m) => m.id === x.id)!.subtasks).toBe(1);
   });
 });

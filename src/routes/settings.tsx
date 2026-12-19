@@ -33,7 +33,7 @@ import { invalidateData } from "@/lib/hooks";
 import { useLookups, useSession } from "@/lib/session";
 import { useQuery } from "@tanstack/react-query";
 import { uid } from "@/lib/store";
-import { MEMBER_ROLES, accessLabel, roleLabel } from "@/lib/types";
+import { MEMBER_ROLES, accessLabel, defaultCompanyId, roleLabel } from "@/lib/types";
 import type { Role } from "@/lib/types";
 
 export const Route = createFileRoute("/settings")({
@@ -42,11 +42,11 @@ export const Route = createFileRoute("/settings")({
 });
 
 const COLORS = ["#4388d6", "#26966f", "#d99a35", "#d9534f", "#8792a2", "#344b68"];
-type Table = "categories" | "companies" | "priorities" | "statuses" | "members";
+type Table = "categories" | "companies" | "projects" | "priorities" | "statuses" | "members";
 type FieldDef = {
   key: string;
   label: string;
-  type: "text" | "number" | "select" | "color" | "switch" | "member";
+  type: "text" | "number" | "select" | "color" | "switch" | "member" | "company";
   options?: { value: string; label: string }[];
   required?: boolean;
   createOnly?: boolean;
@@ -81,6 +81,18 @@ const CONFIG: Record<
       { key: "name", label: "Name", type: "text", required: true },
       { key: "short_code", label: "Short code", type: "text" },
       { key: "is_default", label: "Default company", type: "switch" },
+      { key: "is_active", label: "Active", type: "switch" },
+    ],
+  },
+  projects: {
+    title: "Project",
+    reorderable: true,
+    deletable: true,
+    nameKey: "name",
+    fields: [
+      { key: "name", label: "Project name", type: "text", required: true },
+      { key: "company_id", label: "Company", type: "company", required: true },
+      { key: "assigned_to_id", label: "Assigned to (project lead)", type: "member" },
       { key: "is_active", label: "Active", type: "switch" },
     ],
   },
@@ -138,6 +150,7 @@ function LookupTab({ table }: { table: Table }) {
   const source = {
     categories: lk.allCategories,
     companies: lk.allCompanies,
+    projects: lk.allProjects,
     priorities: lk.allPriorities,
     statuses: lk.allStatuses,
     members: lk.allMembers,
@@ -166,6 +179,12 @@ function LookupTab({ table }: { table: Table }) {
     const d: Record<string, unknown> = { is_active: true };
     if (table === "categories")
       Object.assign(d, { icon: "Briefcase", color: COLORS[0], sort_order: rows.length + 1 });
+    if (table === "projects")
+      Object.assign(d, {
+        sort_order: rows.length + 1,
+        company_id: defaultCompanyId(lk.companies),
+        assigned_to_id: null,
+      });
     if (table === "companies")
       Object.assign(d, {
         sort_order: rows.length + 1,
@@ -246,6 +265,14 @@ function LookupTab({ table }: { table: Table }) {
                         ? `reports to ${lk.allMembers.find((m) => m.id === r.responsible_to_id)?.full_name ?? "—"}`
                         : "reports to no one"}{" "}
                       · {r.user_id ? "can sign in" : "no login"}
+                    </>
+                  )}
+                  {table === "projects" && (
+                    <>
+                      {lk.allCompanies.find((c) => c.id === r.company_id)?.name ?? "—"} · lead:{" "}
+                      {r.assigned_to_id
+                        ? (lk.allMembers.find((m) => m.id === r.assigned_to_id)?.full_name ?? "—")
+                        : "not set"}
                     </>
                   )}
                   {table === "companies" && (
@@ -396,6 +423,17 @@ function LookupTab({ table }: { table: Table }) {
                           onChange={(e) =>
                             setEdit((x) => ({ ...x!, [f.key]: Number(e.target.value) }))
                           }
+                        />
+                      )}
+                      {f.type === "company" && (
+                        <Combobox
+                          ariaLabel={f.label}
+                          value={(val as string) ?? ""}
+                          onChange={(x) => setEdit((p) => ({ ...p!, [f.key]: x }))}
+                          placeholder="Choose a company"
+                          options={lk.allCompanies
+                            .filter((c) => c.is_active || c.id === val)
+                            .map((c) => ({ value: c.id, label: c.name }))}
                         />
                       )}
                       {f.type === "member" && (
@@ -618,6 +656,12 @@ const SETUP: { id: string; title: string; hint: string; render: () => React.Reac
     title: "Companies",
     hint: "The businesses tasks belong to",
     render: () => <LookupTab table="companies" />,
+  },
+  {
+    id: "projects",
+    title: "Projects",
+    hint: "Each project belongs to a company and can be assigned to a team member; tasks are linked to projects",
+    render: () => <LookupTab table="projects" />,
   },
   {
     id: "members",

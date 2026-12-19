@@ -71,6 +71,23 @@ export function useTimeline(taskId: string | undefined) {
     enabled: on && !!taskId,
   });
 }
+export function useSubtasks(taskId: string | undefined) {
+  const { scope, be, k, on } = useBe();
+  return useQuery({
+    queryKey: [DATA, "subtasks", ...k, taskId],
+    queryFn: () => be.listSubtasks(scope!, taskId!),
+    enabled: on && !!taskId,
+  });
+}
+/** Subtasks assigned to the signed-in person. */
+export function useMySubtasks() {
+  const { scope, be, k, on } = useBe();
+  return useQuery({
+    queryKey: [DATA, "mysubtasks", ...k],
+    queryFn: () => be.mySubtasks(scope!),
+    enabled: on,
+  });
+}
 export function useFeed() {
   const { scope, be, k, on } = useBe();
   return useQuery({ queryKey: [DATA, "feed", ...k], queryFn: () => be.feed(scope!), enabled: on });

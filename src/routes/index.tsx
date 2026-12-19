@@ -357,7 +357,11 @@ function Dashboard() {
                 <span className="meta">{row?.total === 1 ? "task" : "tasks"}</span>
               </Link>
             </div>
-            <div className="mt-3 grid grid-cols-3 gap-2">
+            <p className="meta mt-2.5">
+              Projects <b className="tnum text-navy">{row?.projects ?? "…"}</b> · Subtasks{" "}
+              <b className="tnum text-navy">{row?.subtasks ?? "…"}</b> open
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
               {stat("Open", row?.open, { state: "open", statusIds: openIds })}
               {stat("In Progress", row?.inProgress, {
                 state: "open",

@@ -34,6 +34,8 @@ function derive(d: Lookups | undefined, v: number) {
     a.filter((x) => x.is_active).sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0));
   return {
     companies: d ? active(d.companies) : [],
+    projects: d ? active(d.projects ?? []) : [],
+    allProjects: d?.projects ?? [],
     categories: d ? active(d.categories) : [],
     statuses: d ? active(d.statuses) : [],
     priorities: d ? d.priorities.filter((p) => p.is_active).sort((a, b) => a.rank - b.rank) : [],
@@ -65,6 +67,7 @@ export function useLookups() {
       return derive(
         {
           companies: d.companies,
+          projects: d.projects,
           categories: d.categories,
           priorities: d.priorities,
           statuses: d.statuses,

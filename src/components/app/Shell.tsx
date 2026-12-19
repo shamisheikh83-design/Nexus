@@ -382,7 +382,7 @@ function Sidebar({
           <NavItem
             to="/my-tasks"
             icon={CheckSquare}
-            label="My Tasks"
+            label="My Projects / Tasks"
             badge={overdue.data}
             collapsed={false}
             row
@@ -525,7 +525,7 @@ function Sidebar({
         <NavItem
           to="/my-tasks"
           icon={CheckSquare}
-          label="My Tasks"
+          label="My Projects / Tasks"
           badge={overdue.data}
           collapsed={collapsed}
         />
@@ -616,7 +616,7 @@ function MobileBar() {
   const [more, setMore] = useState(false);
   const canCreate = canCreateTasks(scope);
   const { canInstall, install, iosHint } = useInstall();
-  const tab = (to: string, Icon: IconComponent, label: string, exact = false) => {
+  const tab = (to: string, Icon: IconComponent, label: string, exact = false, text = label) => {
     const active = exact ? loc.pathname === to : loc.pathname.startsWith(to);
     return (
       <Link
@@ -628,7 +628,7 @@ function MobileBar() {
         )}
       >
         <Icon className="size-5" strokeWidth={active ? 2 : 1.75} />
-        {label}
+        {text}
       </Link>
     );
   };
@@ -658,7 +658,7 @@ function MobileBar() {
             <span className="w-12" />
           )}
         </div>
-        {tab("/my-tasks", CheckSquare, "My Tasks")}
+        {tab("/my-tasks", CheckSquare, "My Projects / Tasks", false, "My Work")}
         <button
           type="button"
           onClick={() => setMore(true)}
