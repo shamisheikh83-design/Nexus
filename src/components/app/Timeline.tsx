@@ -13,6 +13,7 @@ import { fmtDateTime } from "@/lib/dates";
 import type { FeedItem } from "@/lib/store";
 import type { EventType } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { tone } from "./bits";
 
 const ICON: Record<EventType, typeof Pencil> = {
   created: FilePlus2,
@@ -46,7 +47,7 @@ export function TimelineItem({ e, showTask }: { e: FeedItem; showTask?: boolean 
     <li className="relative flex gap-3 pb-4 last:pb-0">
       <span
         className="z-10 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full"
-        style={{ backgroundColor: color + "1f", color }}
+        style={{ backgroundColor: color + "1f", color: tone(color) }}
       >
         <I className="size-3.5" strokeWidth={1.75} />
       </span>

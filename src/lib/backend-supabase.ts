@@ -755,18 +755,38 @@ export const supabaseBackend: Backend = {
         mjt_job_id: p.task.mjt_job_id,
         updates: p.sheetUpdate ? [p.sheetUpdate] : [],
       });
-    // 2. everything else in ONE database transaction
-    const summary = buildSummary(plan, 0);
-    const r = await sb.rpc("import_batch", {
-      p: {
-        file_name: fileName,
-        tasks,
-        history: plan.history.map((h) => ({ code: h.code, date: h.date, note: h.note })),
-        summary: { ...summary, lists: undefined },
-      },
-    });
-    if (r.error) throw new RuleError(friendly(r.error));
+    // 2. send it in chunks: every database call is one all-or-nothing transaction, and the API times out after
+    //    8 seconds. If a later chunk fails, running the same file again skips what is already in.
+    const summary = { ...buildSummary(plan, 0), lists: undefined };
+    const history = plan.history.map((h) => ({ code: h.code, date: h.date, note: h.note }));
+    const TASK_CHUNK = 40,
+      HISTORY_CHUNK = 150;
+    const chunks: { tasks: typeof tasks; history: typeof history }[] = [];
+    for (let i = 0; i < tasks.length; i += TASK_CHUNK)
+      chunks.push({ tasks: tasks.slice(i, i + TASK_CHUNK), history: [] });
+    for (let i = 0; i < history.length; i += HISTORY_CHUNK)
+      chunks.push({ tasks: [], history: history.slice(i, i + HISTORY_CHUNK) });
+    if (!chunks.length) chunks.push({ tasks: [], history: [] });
+    let historyDone = 0;
+    for (const [i, c] of chunks.entries()) {
+      const r = await sb.rpc("import_batch", {
+        p: {
+          file_name: fileName,
+          tasks: c.tasks,
+          history: c.history,
+          summary,
+          record: i === chunks.length - 1,
+        },
+      });
+      if (r.error) {
+        dropLookupCache();
+        throw new RuleError(
+          `${friendly(r.error)}${i > 0 ? " Part of the file was already imported; run the same file again to finish (rows already in are skipped)." : ""}`,
+        );
+      }
+      historyDone += Number((r.data as { history?: number } | null)?.history ?? 0);
+    }
     dropLookupCache();
-    return buildSummary(plan, Number((r.data as { history?: number } | null)?.history ?? 0));
+    return buildSummary(plan, historyDone);
   },
 };

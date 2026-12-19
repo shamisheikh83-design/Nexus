@@ -41,7 +41,7 @@ export function PageHeader({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search all tasks  ( / )"
           aria-label="Global search"
-          className="h-9 bg-white pl-8 max-md:min-h-11"
+          className="h-9 bg-card pl-8 max-md:min-h-11"
         />
       </form>
       {actions}

@@ -57,7 +57,7 @@ create table public.team_members (
   short_code text not null,
   email text,
   user_id uuid unique references auth.users(id) on delete set null,   -- null = assignable, cannot sign in
-  role text not null default 'user' check (role in ('admin','manager','user')),
+  role text not null default 'user' check (role in ('admin','manager','executive','assistant_manager','intern','user')),
   responsibility_group text not null default 'Others' check (responsibility_group in ('Ehtisham','Sir Munir','Others')),
   is_active boolean not null default true
 );
@@ -105,8 +105,17 @@ $$ select role from public.team_members where user_id = auth.uid() and is_active
 create or replace function public.is_admin() returns boolean
 language sql stable as $$ select coalesce(public.my_role() = 'admin', false) $$;
 
+-- Permission tiers. Executive and Assistant Manager work at manager level (see every task, create and assign);
+-- Intern works at user level (own tasks only). Change the mapping here and nowhere else.
+create or replace function public.role_tier(r text) returns text
+language sql immutable as $$
+  select case r when 'admin' then 'admin'
+                when 'manager' then 'manager' when 'executive' then 'manager' when 'assistant_manager' then 'manager'
+                else 'user' end
+$$;
+
 create or replace function public.is_manager_or_admin() returns boolean
-language sql stable as $$ select coalesce(public.my_role() in ('admin','manager'), false) $$;
+language sql stable as $$ select coalesce(public.role_tier(public.my_role()) in ('admin','manager'), false) $$;
 
 -- ---------------------------------------------------------------------
 -- Tasks
@@ -221,7 +230,8 @@ create or replace function public.sync_next_task_number() returns void
 language plpgsql security definer set search_path = public as $$
 begin
   update public.app_settings s
-     set next_task_number = greatest(s.next_task_number, coalesce((select max(public.task_number(task_code)) from public.tasks), 0) + 1);
+     set next_task_number = greatest(s.next_task_number, coalesce((select max(public.task_number(task_code)) from public.tasks), 0) + 1)
+   where s.id;                                                        -- safeupdate: WHERE is required
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -235,7 +245,7 @@ begin
     select * into s from public.app_settings for update;               -- row lock
     n := greatest(s.next_task_number, coalesce((select max(public.task_number(task_code)) from public.tasks), 0) + 1);
     new.task_code := public.format_task_code(s.task_code_prefix, n);
-    update public.app_settings set next_task_number = n + 1;
+    update public.app_settings set next_task_number = n + 1 where id;   -- safeupdate (Supabase API) rejects an UPDATE without WHERE
   end if;
   select * into st from public.statuses where id = new.status_id;
   new.created_by := coalesce(new.created_by, me);
@@ -260,14 +270,14 @@ create trigger tasks_bi before insert on public.tasks for each row execute funct
 -- ---------------------------------------------------------------------
 create or replace function public.tasks_before_update() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare so public.statuses; sn public.statuses; me uuid := public.my_member_id(); r text := public.my_role();
+declare so public.statuses; sn public.statuses; me uuid := public.my_member_id(); r text := public.my_role(); tier text := public.role_tier(public.my_role());
 begin
   if new.task_code <> old.task_code then raise exception 'Task ID cannot be changed'; end if;
   if r is null and current_user not in ('postgres','service_role') then raise exception 'Not signed in'; end if;
-  if r = 'user' then
+  if tier = 'user' then
     if new.assigned_to_id <> old.assigned_to_id then raise exception 'You cannot reassign tasks'; end if;
     if new.is_deleted <> old.is_deleted then raise exception 'Only an admin can delete tasks'; end if;
-  elsif r = 'manager' and new.is_deleted <> old.is_deleted then
+  elsif tier = 'manager' and new.is_deleted <> old.is_deleted then
     raise exception 'Only an admin can delete tasks';
   end if;
 
@@ -535,7 +545,7 @@ language sql stable security definer set search_path = public as
 $$ select coalesce(max(public.task_number(task_code)), 0) from public.tasks $$;
 
 -- ---------------------------------------------------------------------
--- Excel import: one all-or-nothing transaction. p = {file_name, tasks[], history[], summary}
+-- Excel import: each call is one all-or-nothing transaction. p = {file_name, tasks[], history[], summary, record?}
 --   tasks[]:   {task_code?, legacy_s_no, title, details, *_id, raised_date, due_date, closed_on, next_step, mjt_job_id, updates[{date,note}]}
 --   history[]: {code, date, note}  (linked by Task ID; duplicates are skipped, so re-running adds nothing)
 -- ---------------------------------------------------------------------
@@ -570,9 +580,12 @@ begin
     end if;
   end loop;
   perform public.sync_next_task_number();
-  insert into public.import_batches (file_name, imported_by, summary) values (p->>'file_name', me, coalesce(p->'summary', '{}'));
-  insert into public.audit_log (entity, action, new_value, actor_id)
-    values ('import', 'import', jsonb_build_object('file', p->>'file_name', 'tasks', n_tasks, 'history', n_hist), me);
+  -- A big file is sent in several calls (API connections time out after 8 seconds); only the last call records the batch.
+  if coalesce((p->>'record')::boolean, true) then
+    insert into public.import_batches (file_name, imported_by, summary) values (p->>'file_name', me, coalesce(p->'summary', '{}'));
+    insert into public.audit_log (entity, action, new_value, actor_id)
+      values ('import', 'import', jsonb_build_object('file', p->>'file_name', 'tasks', coalesce((p->'summary'->>'imported')::int, n_tasks)), me);
+  end if;
   return jsonb_build_object('imported', n_tasks, 'history', n_hist);
 end $$;
 

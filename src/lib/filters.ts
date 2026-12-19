@@ -132,6 +132,8 @@ export const dashSearchSchema = z.object({
   df: str,
   from: str,
   to: str,
+  /** open the dashboard in move-and-resize mode (linked from Settings > Appearance) */
+  edit: bool,
 });
 export type DashSearch = z.output<typeof dashSearchSchema>;
 export function parseDashSearch(s: Record<string, unknown>): DashSearch {

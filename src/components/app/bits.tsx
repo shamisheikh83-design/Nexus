@@ -30,11 +30,14 @@ import { DUE_CHIPS } from "@/lib/filters";
 import type { Flag } from "@/lib/types";
 
 /* ---- Colours / pills --------------------------------------------------- */
+/** Text colour for a status colour: blended with the theme's text colour so it stays readable on light and dark themes. */
+export const tone = (color: string) => `color-mix(in srgb, ${color} 72%, var(--navy))`;
+
 export const FLAG_COLOR: Record<Flag, string> = {
   Overdue: "#d9534f",
   "Due This Week": "#d99a35",
   "On Track": "#26966f",
-  "Set Due Date": "#344b68",
+  "Set Due Date": "#5b7391",
   Closed: "#8792a2",
 };
 export function Pill({
@@ -55,7 +58,7 @@ export function Pill({
         "inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium",
         className,
       )}
-      style={{ backgroundColor: color + "1f", color }}
+      style={{ backgroundColor: color + "1f", color: tone(color) }}
     >
       <span
         aria-hidden
@@ -106,7 +109,7 @@ export function CategoryIcon({
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-lg"
-      style={{ width: size, height: size, backgroundColor: color + "1f", color }}
+      style={{ width: size, height: size, backgroundColor: color + "1f", color: tone(color) }}
     >
       <I strokeWidth={1.75} style={{ width: size * 0.6, height: size * 0.6 }} aria-hidden />
     </span>
@@ -352,7 +355,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             "rounded-md px-3 py-1 text-[13px] font-medium text-slate max-md:min-h-11 max-md:min-w-11",
-            value === o.value && "bg-white text-navy shadow-[0_1px_2px_rgba(23,36,58,.1)]",
+            value === o.value && "bg-card text-navy shadow-[0_1px_2px_rgb(0_0_0/.12)]",
           )}
         >
           {o.label}

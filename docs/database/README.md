@@ -52,3 +52,10 @@ Supabase Auth), and the browser UI in database mode. Check those first after swi
   My Tasks and reports load the visible tasks and aggregate in the browser, with shared tested code.
   Fine for thousands of tasks; if it ever gets slow, move them to RPCs (`dashboard_data` is already provided).
 - "Allow due date before raised date" (admin override) only applies to imported tasks in database mode.
+
+## Roles, safeupdate and imports (latest changes)
+
+- **Roles.** `team_members.role` accepts `admin`, `manager`, `executive`, `assistant_manager`, `intern`, `user`. Permissions use a tier from `public.role_tier(role)`: executive and assistant manager behave as **manager**, intern behaves as **user**. Update `role_tier` and `src/lib/types.ts` (`MEMBER_ROLES`) together.
+- **"UPDATE requires a WHERE clause".** The API role loads `safeupdate`, so every `UPDATE`/`DELETE` in functions and triggers needs a `WHERE` (use `where id` on `app_settings`). `src/lib/schema.test.ts` scans `schema.sql` for violations.
+- **Imports** are sent in chunks (40 tasks / 150 history rows) because API requests time out after 8 seconds; only the last chunk records the batch and audit entry. If a chunk fails, re-run the same file.
+- **Themes** are generated: edit `src/lib/themes.ts`, run `bun run themes`, commit `src/themes.generated.css`. Tests check contrast for every theme.

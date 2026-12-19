@@ -556,7 +556,7 @@ function Body({ task }: { task: TaskView }) {
         </TabsContent>
       </Tabs>
       <form
-        className="flex items-center gap-2 border-t bg-white px-5 py-3"
+        className="flex items-center gap-2 border-t bg-card px-5 py-3"
         onSubmit={async (e) => {
           e.preventDefault();
           if (note.trim() && (await act.addProgress(task, note))) setNote("");

@@ -14,12 +14,11 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Check, ChevronDown, GripVertical, LayoutGrid, Maximize2, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, GripVertical, Maximize2, RotateCcw } from "lucide-react";
 import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Switch } from "@/components/ui/switch";
 import {
   CARD_STYLES,
   GRID_COLS,
@@ -153,7 +152,7 @@ function SortableCard({
 
       {editing && (
         <>
-          <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded-lg bg-white/95 p-0.5 text-navy shadow-md ring-1 ring-black/10">
+          <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded-lg bg-card/95 p-0.5 text-navy shadow-md ring-1 ring-black/10">
             <button
               type="button"
               ref={setActivatorNodeRef}
@@ -318,99 +317,60 @@ function StyleSwatch({ id }: { id: CardStyleId }) {
   );
 }
 
-export function CustomizeMenu({
-  editing,
-  onEditing,
+/** The collapsible "Card styles" list: ten designs, applied live to every dashboard card. Lives in Settings > Appearance. */
+export function CardStylePicker({
   styleId,
   onStyle,
-  onReset,
 }: {
-  editing: boolean;
-  onEditing: (v: boolean) => void;
   styleId: CardStyleId;
   onStyle: (id: CardStyleId) => void;
-  onReset: () => void;
 }) {
-  const [stylesOpen, setStylesOpen] = useState(true);
+  const [open, setOpen] = useState(true);
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant={editing ? "default" : "outline"} aria-label="Customize dashboard">
-          <LayoutGrid />
-          Customize
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="max-h-[78vh] w-[340px] max-w-[calc(100vw-1.5rem)] overflow-y-auto p-0"
-      >
-        <div className="space-y-3 p-3.5">
-          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-            <span>
-              <span className="block text-[14px] font-semibold">Move &amp; resize cards</span>
-              <span className="meta block">
-                Drag the grip to move a card. Drag its corner, or use the size button.
-              </span>
-            </span>
-            <Switch
-              checked={editing}
-              onCheckedChange={onEditing}
-              aria-label="Move and resize cards"
-            />
-          </label>
-          <Button type="button" variant="outline" size="sm" onClick={onReset} className="w-full">
-            <RotateCcw />
-            Reset layout and style
-          </Button>
+    <Collapsible open={open} onOpenChange={setOpen} className="rounded-lg border">
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          className="flex min-h-11 w-full items-center justify-between px-3.5 py-2.5 text-left text-[14px] font-semibold hover:bg-light-grey/60"
+        >
+          Card styles
+          <span className="flex items-center gap-2 font-normal">
+            <span className="meta">{CARD_STYLES.find((s) => s.id === styleId)?.label}</span>
+            <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+          </span>
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div
+          role="radiogroup"
+          aria-label="Card style"
+          className="grid grid-cols-2 gap-2.5 border-t p-3.5 sm:grid-cols-3 lg:grid-cols-5"
+        >
+          {CARD_STYLES.map((s) => {
+            const on = s.id === styleId;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => onStyle(s.id)}
+                className={cn(
+                  "rounded-lg border p-1.5 text-left transition-colors hover:bg-light-grey/60 max-md:min-h-11",
+                  on ? "border-st-blue ring-2 ring-st-blue/40" : "border-border",
+                )}
+              >
+                <StyleSwatch id={s.id} />
+                <span className="mt-1.5 flex items-center justify-between gap-1 px-0.5 text-[12.5px] font-medium">
+                  {s.label}
+                  {on && <Check className="size-3.5 text-st-blue" />}
+                </span>
+                <span className="meta block px-0.5 !text-[11px] leading-tight">{s.hint}</span>
+              </button>
+            );
+          })}
         </div>
-        <Collapsible open={stylesOpen} onOpenChange={setStylesOpen} className="border-t">
-          <CollapsibleTrigger asChild>
-            <button
-              type="button"
-              className="flex min-h-11 w-full items-center justify-between px-3.5 py-2.5 text-left text-[14px] font-semibold hover:bg-light-grey/60"
-            >
-              Card styles
-              <span className="flex items-center gap-2 font-normal">
-                <span className="meta">{CARD_STYLES.find((s) => s.id === styleId)?.label}</span>
-                <ChevronDown
-                  className={cn("size-4 transition-transform", stylesOpen && "rotate-180")}
-                />
-              </span>
-            </button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div
-              role="radiogroup"
-              aria-label="Card style"
-              className="grid grid-cols-2 gap-2 px-3.5 pb-3.5"
-            >
-              {CARD_STYLES.map((s) => {
-                const on = s.id === styleId;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => onStyle(s.id)}
-                    className={cn(
-                      "rounded-lg border p-1.5 text-left transition-colors hover:bg-light-grey/60 max-md:min-h-11",
-                      on ? "border-st-blue ring-2 ring-st-blue/40" : "border-border",
-                    )}
-                  >
-                    <StyleSwatch id={s.id} />
-                    <span className="mt-1.5 flex items-center justify-between gap-1 px-0.5 text-[12.5px] font-medium">
-                      {s.label}
-                      {on && <Check className="size-3.5 text-st-blue" />}
-                    </span>
-                    <span className="meta block px-0.5 !text-[11px] leading-tight">{s.hint}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </CollapsibleContent>
-        </Collapsible>
-      </PopoverContent>
-    </Popover>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ActionsProvider } from "@/components/app/actions";
 import { AppShell } from "@/components/app/Shell";
 import { Toaster } from "@/components/ui/sonner";
+import { APPEARANCE_BOOT_SCRIPT, initAppearance } from "@/lib/appearance";
 import { registerServiceWorker } from "@/lib/pwa";
 import { SessionProvider } from "@/lib/session";
 
@@ -107,6 +108,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
     ],
+    // sets the saved theme before the first paint, so there is no light flash on dark themes
+    scripts: [{ children: APPEARANCE_BOOT_SCRIPT }],
     links: [
       {
         rel: "stylesheet",
@@ -133,7 +136,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -149,6 +152,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   useEffect(() => {
     registerServiceWorker();
+    return initAppearance();
   }, []);
 
   return (

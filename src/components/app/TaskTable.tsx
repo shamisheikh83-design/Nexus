@@ -373,7 +373,7 @@ export function TaskTable({
         <div className="card-surface overflow-x-auto">
           <table className="w-full min-w-[1180px] border-collapse text-[13px]">
             <thead>
-              <tr className="border-b bg-white text-left text-[12px] font-medium text-slate">
+              <tr className="border-b bg-card text-left text-[12px] font-medium text-slate">
                 {cols.map((c) => (
                   <th
                     key={c.key}

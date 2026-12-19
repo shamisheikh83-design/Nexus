@@ -330,7 +330,7 @@ export function NewTaskPanel({
             )}
           </div>
         </form>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-white px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-card px-5 py-3">
           <span className="text-xs text-muted-foreground max-sm:hidden">
             Ctrl/⌘ + Enter to save
           </span>

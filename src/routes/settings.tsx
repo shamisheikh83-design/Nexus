@@ -23,6 +23,7 @@ import {
   Field,
   Pill,
 } from "@/components/app/bits";
+import { AppearancePanel } from "@/components/app/Appearance";
 import { ImportWizard } from "@/components/app/ImportWizard";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { fmtDateTime } from "@/lib/dates";
@@ -30,6 +31,7 @@ import { invalidateData } from "@/lib/hooks";
 import { useLookups, useSession } from "@/lib/session";
 import { useQuery } from "@tanstack/react-query";
 import { uid } from "@/lib/store";
+import { MEMBER_ROLES, roleLabel } from "@/lib/types";
 import type { Group, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/settings")({
@@ -116,11 +118,7 @@ const CONFIG: Record<
         key: "role",
         label: "Role",
         type: "select",
-        options: [
-          { value: "admin", label: "Admin" },
-          { value: "manager", label: "Manager" },
-          { value: "user", label: "User" },
-        ],
+        options: MEMBER_ROLES.map((r) => ({ value: r.value, label: r.label })),
       },
       {
         key: "responsibility_group",
@@ -242,8 +240,7 @@ function LookupTab({ table }: { table: Table }) {
                 <p className="meta flex flex-wrap items-center gap-x-2">
                   {table === "members" && (
                     <>
-                      {r.short_code as string} ·{" "}
-                      <span className="capitalize">{r.role as string}</span> ·{" "}
+                      {r.short_code as string} · {roleLabel(r.role as string)} ·{" "}
                       {r.responsibility_group as string} · {r.user_id ? "can sign in" : "no login"}
                     </>
                   )}
@@ -408,6 +405,13 @@ function LookupTab({ table }: { table: Table }) {
                   );
                 })}
             </div>
+            {table === "members" && (
+              <p className="meta mb-2">
+                <b>{roleLabel(String(edit?.role ?? "user"))}:</b>{" "}
+                {MEMBER_ROLES.find((r) => r.value === edit?.role)?.hint}. Executive and Assistant
+                Manager have manager-level access; Intern has the same access as User.
+              </p>
+            )}
             {table === "members" && mode === "supabase" && (
               <p className="meta mb-3">
                 A person can sign in once their email here matches the email they create their
@@ -594,18 +598,19 @@ function AuditTab() {
 
 function SettingsPage() {
   const { scope } = useSession();
+  // Appearance is personal and open to everyone; the rest is for admins.
   if (scope?.role !== "admin")
     return (
       <>
         <PageHeader title="Settings" />
         <PageBody>
-          <div className="card-surface">
-            <EmptyState text="Settings are available to admins only." />
-          </div>
+          <h2 className="section-title">Appearance</h2>
+          <AppearancePanel />
         </PageBody>
       </>
     );
   const tabs: [string, string][] = [
+    ["appearance", "Appearance"],
     ["categories", "Categories"],
     ["companies", "Companies"],
     ["members", "Team Members"],
@@ -613,7 +618,7 @@ function SettingsPage() {
     ["statuses", "Statuses"],
     ["defaults", "Defaults"],
     ["taskid", "Task ID"],
-    ["dashboard", "Dashboard"],
+    ["dashboard", "Dashboard rules"],
     ["import", "Data Import"],
     ["audit", "Audit Log"],
   ];
@@ -621,7 +626,7 @@ function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <PageBody>
-        <Tabs defaultValue="categories">
+        <Tabs defaultValue="appearance">
           <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
             <TabsList className="h-auto w-max flex-nowrap bg-light-grey">
               {tabs.map(([v, l]) => (
@@ -631,6 +636,9 @@ function SettingsPage() {
               ))}
             </TabsList>
           </div>
+          <TabsContent value="appearance" className="mt-4">
+            <AppearancePanel />
+          </TabsContent>
           {(["categories", "companies", "members", "priorities", "statuses"] as Table[]).map(
             (t) => (
               <TabsContent key={t} value={t} className="mt-4">

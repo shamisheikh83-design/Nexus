@@ -8,6 +8,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./themes.generated.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -70,11 +71,11 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --color-navy: #17243a;
-  --color-slate: #344b68;
-  --color-soft-blue: #e9f0f8;
-  --color-light-grey: #eef1f5;
-  --color-surface: #ffffff;
+  --color-navy: var(--navy);
+  --color-slate: var(--slate);
+  --color-soft-blue: var(--soft-blue);
+  --color-light-grey: var(--light-grey);
+  --color-surface: var(--surface);
   --color-st-green: #26966f;
   --color-st-blue: #4388d6;
   --color-st-amber: #d99a35;
@@ -84,6 +85,12 @@
 }
 
 :root {
+  color-scheme: light;
+  --navy: #17243a;
+  --slate: #344b68;
+  --soft-blue: #e9f0f8;
+  --light-grey: #eef1f5;
+  --surface: #ffffff;
   --radius: 0.5rem;
   --background: #f5f7fa;
   --foreground: #17243a;
@@ -187,16 +194,16 @@
 }
 .dash-card {
   --accent: #4388d6;
-  --cs-fg: #17243a;
-  --cs-muted: #344b68;
+  --cs-fg: var(--navy);
+  --cs-muted: var(--slate);
   position: relative;
   min-width: 0;
   grid-column: span var(--span-sm, 12);
   border-radius: 10px;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #e2e7ee;
-  box-shadow: 0 1px 2px rgba(23, 36, 58, 0.06);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.07);
   color: var(--cs-fg);
   transition:
     box-shadow 150ms ease,
@@ -237,14 +244,14 @@
 /* 1 classic is the base look above */
 /* 2 flat */
 [data-card-style="flat"] .dash-card {
-  background: #eef1f5;
+  background: var(--light-grey);
   border-color: transparent;
   box-shadow: none;
 }
 /* 3 outline */
 [data-card-style="outline"] .dash-card {
   background: transparent;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 60%, #ffffff);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 62%, var(--surface));
   box-shadow: none;
 }
 /* 4 elevated */
@@ -252,25 +259,25 @@
   border-color: transparent;
   border-radius: 14px;
   box-shadow:
-    0 10px 24px -6px rgba(23, 36, 58, 0.18),
-    0 2px 6px rgba(23, 36, 58, 0.06);
+    0 10px 24px -6px rgb(0 0 0 / 0.22),
+    0 2px 6px rgb(0 0 0 / 0.08);
 }
 /* 5 accent top */
 [data-card-style="top"] .dash-card {
-  border-color: #e2e7ee;
+  border-color: var(--border);
   border-top: 4px solid var(--accent);
   border-radius: 8px;
 }
 /* 6 accent bar */
 [data-card-style="bar"] .dash-card {
-  border-color: #e2e7ee;
+  border-color: var(--border);
   border-left: 5px solid var(--accent);
   border-radius: 8px;
 }
 /* 7 soft tint */
 [data-card-style="tint"] .dash-card {
-  background: color-mix(in srgb, var(--accent) 11%, #ffffff);
-  border-color: color-mix(in srgb, var(--accent) 28%, #ffffff);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--surface));
   box-shadow: none;
 }
 /* 8 glass */
@@ -282,11 +289,11 @@
     radial-gradient(circle at 60% 92%, rgba(217, 83, 79, 0.25), transparent 46%), #e9f0f8;
 }
 [data-card-style="glass"] .dash-card {
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(1.3);
   backdrop-filter: blur(12px) saturate(1.3);
-  border-color: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 8px 24px rgba(23, 36, 58, 0.1);
+  border-color: color-mix(in srgb, var(--surface) 78%, transparent);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
 /* 9 navy (dark) */
 [data-card-style="navy"] .dash-card {
@@ -321,7 +328,19 @@
 }
 /* 10 gradient */
 [data-card-style="gradient"] .dash-card {
-  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 24%, #ffffff) 0%, #ffffff 62%);
-  border-color: color-mix(in srgb, var(--accent) 22%, #ffffff);
-  box-shadow: 0 2px 8px rgba(23, 36, 58, 0.06);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 62%);
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+}
+
+/* glass needs a darker backdrop on dark themes */
+html.dark [data-card-style="glass"].dash-grid {
+  background:
+    radial-gradient(circle at 12% 8%, rgba(45, 212, 191, 0.28), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(96, 165, 250, 0.26), transparent 44%),
+    radial-gradient(circle at 60% 92%, rgba(248, 113, 113, 0.16), transparent 46%), var(--surface);
+}
+/* hover tint for cards that are themselves links */
+.dash-card a:hover {
+  background-color: color-mix(in srgb, var(--navy) 5%, transparent);
 }

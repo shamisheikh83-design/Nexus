@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, CategoryIcon, Combobox, DateField, EmptyState } from "@/components/app/bits";
-import { CustomizeMenu, DashboardGrid, type DashCardDef } from "@/components/app/DashboardGrid";
+import { DashboardGrid, type DashCardDef } from "@/components/app/DashboardGrid";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { dashFromSearch, dashLink, parseDashSearch, type DashSearch } from "@/lib/filters";
 import { useDashboard } from "@/lib/hooks";
@@ -187,10 +187,10 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
 
 const TINT: Record<BandKey, string> = {
   "0-7": "",
-  "8-30": "#fbf3e2",
-  "31-60": "#f9e9cf",
-  "61-90": "#f7dccb",
-  "90+": "#f5d1cf",
+  "8-30": "color-mix(in srgb, #e0a030 14%, var(--surface))",
+  "31-60": "color-mix(in srgb, #e0a030 26%, var(--surface))",
+  "61-90": "color-mix(in srgb, #e07a30 28%, var(--surface))",
+  "90+": "color-mix(in srgb, #d9534f 30%, var(--surface))",
 };
 
 const KPI_DEFS = [
@@ -268,7 +268,8 @@ function Dashboard() {
   const d = q.data;
   const lk = useLookups();
   const [prefs, setPrefs] = usePrefs();
-  const [editing, setEditing] = useState(false);
+  // edit mode is entered from Settings > Appearance (?edit=1) and left with "Done"
+  const editing = !!s.edit;
   const set = (p: Partial<DashSearch>) =>
     void nav({ search: ((prev: DashSearch) => ({ ...prev, ...p })) as never, replace: true });
   const highId = lk.priorities.find((p) => p.rank === 1)?.id;
@@ -299,7 +300,7 @@ function Dashboard() {
           <Link
             to="/tasks"
             search={L(k.filter as Parameters<typeof dashLink>[1]) as never}
-            className="block h-full rounded-[inherit] px-3.5 py-3 hover:bg-black/[.03]"
+            className="block h-full rounded-[inherit] px-3.5 py-3 hover:bg-foreground/[.05]"
             aria-label={`${k.label}: ${value ?? "…"}`}
           >
             <span className="block text-[22px] font-semibold leading-none tnum">
@@ -323,7 +324,7 @@ function Dashboard() {
           <Link
             to="/categories/$id"
             params={{ id: c.id }}
-            className="block h-full rounded-[inherit] p-3.5 hover:bg-black/[.03]"
+            className="block h-full rounded-[inherit] p-3.5 hover:bg-foreground/[.05]"
           >
             <div className="flex items-center gap-2.5">
               <CategoryIcon name={c.icon} color={c.color} />
@@ -414,7 +415,7 @@ function Dashboard() {
                             className="block rounded-md px-2 py-2 tnum hover:ring-1 hover:ring-st-blue/50 max-md:py-3.5"
                             style={{
                               backgroundColor: row.bands[b.key] ? TINT[b.key] : undefined,
-                              color: row.bands[b.key] && TINT[b.key] ? "#17243a" : undefined,
+                              color: row.bands[b.key] && TINT[b.key] ? "var(--navy)" : undefined,
                             }}
                           >
                             {row.bands[b.key]}
@@ -525,18 +526,7 @@ function Dashboard() {
 
   return (
     <>
-      <PageHeader
-        title="Dashboard"
-        endActions={
-          <CustomizeMenu
-            editing={editing}
-            onEditing={setEditing}
-            styleId={styleId}
-            onStyle={(id) => setPrefs({ dashStyle: id })}
-            onReset={reset}
-          />
-        }
-      />
+      <PageHeader title="Dashboard" />
       <PageBody className="space-y-5">
         <DashFilterBar s={s} set={set} />
 
@@ -552,7 +542,7 @@ function Dashboard() {
             <Button size="sm" variant="outline" onClick={reset}>
               Reset
             </Button>
-            <Button size="sm" onClick={() => setEditing(false)}>
+            <Button size="sm" onClick={() => set({ edit: undefined })}>
               Done
             </Button>
           </div>

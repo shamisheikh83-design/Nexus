@@ -1,0 +1,103 @@
+import { useSyncExternalStore } from "react";
+import { DEFAULT_DARK, DEFAULT_LIGHT, THEMES, palette, themeById, type ThemeMode } from "./themes";
+
+/**
+ * Light/dark mode and the chosen theme for each mode. Saved on this device (so the sign-in screen is themed too),
+ * applied to <html> as data-theme / data-mode / .dark. The same logic runs in the inline script in the page head,
+ * so the right theme is on screen before the first paint.
+ */
+export interface Appearance {
+  mode: ThemeMode;
+  light: string;
+  dark: string;
+}
+export const APPEARANCE_KEY = "nx.appearance";
+export const DEFAULT_APPEARANCE: Appearance = {
+  mode: "light",
+  light: DEFAULT_LIGHT,
+  dark: DEFAULT_DARK,
+};
+
+/** Runs in <head> before the app: keep it tiny and dependency free. */
+export const APPEARANCE_BOOT_SCRIPT = `(function(){try{var a=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||"{}");var m=a.mode==="dark"?"dark":"light";var t=m==="dark"?(a.dark||${JSON.stringify(DEFAULT_DARK)}):(a.light||${JSON.stringify(DEFAULT_LIGHT)});var d=document.documentElement;d.setAttribute("data-theme",t);d.setAttribute("data-mode",m);if(m==="dark")d.classList.add("dark");}catch(e){}})();`;
+
+const valid = (id: unknown, mode: ThemeMode, fallback: string) => {
+  const t = typeof id === "string" ? themeById(id) : undefined;
+  return t && t.mode === mode ? t.id : fallback;
+};
+export function normalize(raw: Partial<Appearance> | null | undefined): Appearance {
+  return {
+    mode: raw?.mode === "dark" ? "dark" : "light",
+    light: valid(raw?.light, "light", DEFAULT_LIGHT),
+    dark: valid(raw?.dark, "dark", DEFAULT_DARK),
+  };
+}
+
+let cache: Appearance | null = null;
+const listeners = new Set<() => void>();
+
+function read(): Appearance {
+  if (typeof window === "undefined") return DEFAULT_APPEARANCE;
+  try {
+    return normalize(JSON.parse(window.localStorage.getItem(APPEARANCE_KEY) ?? "{}"));
+  } catch {
+    return DEFAULT_APPEARANCE;
+  }
+}
+export const getAppearance = () => (cache ??= read());
+export const activeThemeId = (a: Appearance) => (a.mode === "dark" ? a.dark : a.light);
+
+/** Put the appearance on the page (attributes, dark class, browser bar colour). */
+export function applyAppearance(a: Appearance) {
+  if (typeof document === "undefined") return;
+  const id = activeThemeId(a);
+  const d = document.documentElement;
+  d.setAttribute("data-theme", id);
+  d.setAttribute("data-mode", a.mode);
+  d.classList.toggle("dark", a.mode === "dark");
+  const t = themeById(id);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (t && meta) meta.setAttribute("content", palette(t).bg);
+}
+
+export function setAppearance(patch: Partial<Appearance>) {
+  cache = normalize({ ...getAppearance(), ...patch });
+  try {
+    window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify(cache));
+  } catch {
+    /* private mode: the choice lasts for this visit */
+  }
+  applyAppearance(cache);
+  listeners.forEach((l) => l());
+}
+/** Pick a theme: it becomes the theme for its own mode, and the app switches to that mode. */
+export function chooseTheme(id: string) {
+  const t = THEMES.find((x) => x.id === id);
+  if (!t) return;
+  setAppearance(t.mode === "dark" ? { mode: "dark", dark: id } : { mode: "light", light: id });
+}
+export const toggleDarkMode = (on: boolean) => setAppearance({ mode: on ? "dark" : "light" });
+
+/** Call once on the client: apply the saved choice and follow changes made in other tabs. */
+export function initAppearance() {
+  if (typeof window === "undefined") return () => {};
+  cache = read();
+  applyAppearance(cache);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== APPEARANCE_KEY) return;
+    cache = read();
+    applyAppearance(cache);
+    listeners.forEach((l) => l());
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
+
+export function useAppearance() {
+  const a = useSyncExternalStore(
+    (l) => (listeners.add(l), () => listeners.delete(l)),
+    getAppearance,
+    () => DEFAULT_APPEARANCE,
+  );
+  return a;
+}

@@ -32,11 +32,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCategoryCounts, useMyOverdue } from "@/lib/hooks";
 import { useInstall } from "@/lib/pwa";
+import { roleLabel } from "@/lib/types";
 import { useLookups, useSession } from "@/lib/session";
 import { getDB } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
 import { Avatar, CategoryIcon, Combobox, NexusMark } from "./bits";
+import { DarkModeSwitch } from "./Appearance";
 
 const COLLAPSE_KEY = "ops.sidebar.collapsed";
 
@@ -75,7 +77,7 @@ function LocalSignIn() {
                 <Avatar name={m.full_name} size={32} />
                 <span className="flex-1">
                   <span className="block text-[14px] font-medium">{m.full_name}</span>
-                  <span className="meta capitalize">{m.role}</span>
+                  <span className="meta">{roleLabel(m.role)}</span>
                 </span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </button>
@@ -279,7 +281,7 @@ function Sidebar({
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-white transition-[width] duration-150 md:flex",
+        "fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-card transition-[width] duration-150 md:flex",
         collapsed ? "w-16" : "w-60",
       )}
       aria-label="Primary"
@@ -388,9 +390,7 @@ function Sidebar({
         <NavItem to="/activity" icon={History} label="Activity History" collapsed={collapsed} />
         <NavItem to="/calendar" icon={CalendarDays} label="Calendar" collapsed={collapsed} />
         <NavItem to="/reports" icon={BarChart3} label="Reports" collapsed={collapsed} />
-        {scope?.role === "admin" && (
-          <NavItem to="/settings" icon={SettingsIcon} label="Settings" collapsed={collapsed} />
-        )}
+        <NavItem to="/settings" icon={SettingsIcon} label="Settings" collapsed={collapsed} />
       </nav>
       {canInstall && (
         <div className={cn("px-3 pb-2", collapsed && "px-2")}>
@@ -413,24 +413,28 @@ function Sidebar({
           )}
         </div>
       )}
-      <div className={cn("flex items-center gap-2.5 border-t p-3", collapsed && "flex-col")}>
-        {member && <Avatar name={member.full_name} size={32} />}
-        {!collapsed && member && (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[13px] font-medium">{member.full_name}</p>
-            <p className="meta capitalize">{member.role}</p>
-          </div>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Sign out"
-          title="Sign out"
-          onClick={signOut}
-          className="size-8"
-        >
-          <LogOut />
-        </Button>
+      <div className="border-t p-3">
+        <div className={cn("flex items-center gap-2.5", collapsed && "flex-col")}>
+          {member && <Avatar name={member.full_name} size={32} />}
+          {!collapsed && member && (
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-medium">{member.full_name}</p>
+              <p className="meta">{roleLabel(member.role)}</p>
+            </div>
+          )}
+          {collapsed && <DarkModeSwitch compact />}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Sign out"
+            title="Sign out"
+            onClick={signOut}
+            className="size-8"
+          >
+            <LogOut />
+          </Button>
+        </div>
+        {!collapsed && <DarkModeSwitch className="mt-2.5 border-t pt-2.5" />}
       </div>
     </aside>
   );
@@ -469,7 +473,7 @@ function MobileBar() {
     <>
       <nav
         aria-label="Mobile"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {tab("/", LayoutDashboard, "Dashboard", true)}
         {tab("/tasks", ListChecks, "Tasks")}
@@ -522,7 +526,7 @@ function MobileBar() {
               ["/activity", History, "Activity History"],
               ["/calendar", CalendarDays, "Calendar"],
               ["/reports", BarChart3, "Reports"],
-              ...(scope?.role === "admin" ? [["/settings", SettingsIcon, "Settings"]] : []),
+              ["/settings", SettingsIcon, "Settings"],
             ].map(([to, I, label]) => {
               const Icon = I as typeof Bell;
               return (
@@ -568,6 +572,7 @@ function MobileBar() {
                 Screen&rdquo;.
               </p>
             )}
+            <DarkModeSwitch className="px-1" />
             <button
               type="button"
               onClick={signOut}

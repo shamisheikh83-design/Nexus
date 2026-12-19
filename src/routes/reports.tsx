@@ -44,7 +44,13 @@ const SERIES_NAME: Record<string, string> = {
   closedInPeriod: "Closed in period",
   raised: "Raised",
 };
-const axis = { fontSize: 12, fill: "#344b68" };
+const TOOLTIP = {
+  background: "var(--popover)",
+  border: "1px solid var(--border)",
+  borderRadius: 8,
+  color: "var(--navy)",
+};
+const axis = { fontSize: 12, fill: "currentColor" };
 
 function Card({
   id,
@@ -65,7 +71,7 @@ function Card({
         {title}
       </h2>
       {chart && (
-        <div ref={chartRef} className="mb-4">
+        <div ref={chartRef} className="mb-4 text-slate">
           {chart}
         </div>
       )}
@@ -129,7 +135,8 @@ const Bars = ({
     >
       <CartesianGrid
         strokeDasharray="3 3"
-        stroke="#e2e7ee"
+        stroke="currentColor"
+        strokeOpacity={0.14}
         horizontal={!horizontal}
         vertical={!!horizontal}
       />
@@ -148,7 +155,12 @@ const Bars = ({
         />
       )}
       {!horizontal && <YAxis tick={axis} allowDecimals={false} />}
-      <Tooltip cursor={{ fill: "#eef1f5" }} />
+      <Tooltip
+        cursor={{ fill: "currentColor", fillOpacity: 0.08 }}
+        contentStyle={TOOLTIP}
+        labelStyle={{ color: "var(--navy)" }}
+        itemStyle={{ color: "var(--navy)" }}
+      />
       <Legend wrapperStyle={{ fontSize: 12 }} />
       {keys.map((k, i) => (
         <Bar
@@ -162,7 +174,7 @@ const Bars = ({
           <LabelList
             dataKey={k}
             position={horizontal ? "right" : "top"}
-            style={{ fontSize: 11, fill: "#344b68" }}
+            style={{ fontSize: 11, fill: "currentColor" }}
             formatter={(v: number) => (v ? v : "")}
           />
         </Bar>
@@ -188,7 +200,11 @@ const Donut = ({ data }: { data: { name: string; value: number; color: string }[
           <Cell key={d.name} fill={d.color} />
         ))}
       </Pie>
-      <Tooltip />
+      <Tooltip
+        contentStyle={TOOLTIP}
+        labelStyle={{ color: "var(--navy)" }}
+        itemStyle={{ color: "var(--navy)" }}
+      />
     </PieChart>
   </ResponsiveContainer>
 );

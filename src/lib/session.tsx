@@ -12,7 +12,7 @@ import {
 import type { Backend, BackendMode, Lookups } from "./backend";
 import { localBackend } from "./backend-local";
 import { byId, getDB, getVersion, subscribe } from "./store";
-import type { Member, Scope, Settings } from "./types";
+import { roleTier, type Member, type Scope, type Settings } from "./types";
 
 const SESSION_KEY = "ops.session";
 const PREF_KEY = "ops.prefs.";
@@ -202,7 +202,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [mode, memberId, v]);
   const member = mode === "supabase" ? sbMember : localMember;
   const scope = useMemo<Scope | null>(
-    () => (member ? { role: member.role, memberId: member.id } : null),
+    () => (member ? { role: roleTier(member.role), memberId: member.id } : null),
     [member],
   );
 

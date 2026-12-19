@@ -1,4 +1,50 @@
+/** Permission tier. The app and the database decide what someone may do from this. */
 export type Role = "admin" | "manager" | "user";
+/** The job role chosen for a team member. Each maps to a permission tier (see `roleTier`). */
+export type MemberRole =
+  "admin" | "manager" | "executive" | "assistant_manager" | "intern" | "user";
+export const MEMBER_ROLES: { value: MemberRole; label: string; tier: Role; hint: string }[] = [
+  {
+    value: "admin",
+    label: "Admin",
+    tier: "admin",
+    hint: "Everything, including Settings, import and delete",
+  },
+  {
+    value: "manager",
+    label: "Manager",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
+  },
+  {
+    value: "executive",
+    label: "Executive",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
+  },
+  {
+    value: "assistant_manager",
+    label: "Assistant Manager",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
+  },
+  {
+    value: "intern",
+    label: "Intern",
+    tier: "user",
+    hint: "Own tasks only; updates progress and status",
+  },
+  {
+    value: "user",
+    label: "User",
+    tier: "user",
+    hint: "Own tasks only; updates progress and status",
+  },
+];
+export const roleLabel = (r: MemberRole | string) =>
+  MEMBER_ROLES.find((x) => x.value === r)?.label ?? String(r);
+export const roleTier = (r: MemberRole | string): Role =>
+  MEMBER_ROLES.find((x) => x.value === r)?.tier ?? "user";
 export type Group = "Ehtisham" | "Sir Munir" | "Others";
 export type Flag = "Closed" | "Set Due Date" | "Overdue" | "Due This Week" | "On Track";
 export type BandKey = "0-7" | "8-30" | "31-60" | "61-90" | "90+";
@@ -60,7 +106,7 @@ export interface Member {
   short_code: string;
   email: string | null;
   user_id: string | null;
-  role: Role;
+  role: MemberRole;
   responsibility_group: Group;
   is_active: boolean;
 }

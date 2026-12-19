@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
-import { Combobox, FLAG_COLOR, Segmented } from "@/components/app/bits";
+import { Combobox, FLAG_COLOR, Segmented, tone } from "@/components/app/bits";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -38,7 +38,10 @@ function Chip({ t }: { t: TaskView }) {
         "block truncate rounded px-1.5 py-0.5 text-[11.5px] font-medium max-md:flex max-md:min-h-11 max-md:items-center max-md:px-3 max-md:text-[13px]",
         t.state === "Closed" && "text-muted-foreground line-through",
       )}
-      style={{ backgroundColor: color + "1f", color: t.state === "Closed" ? undefined : color }}
+      style={{
+        backgroundColor: color + "1f",
+        color: t.state === "Closed" ? undefined : tone(color),
+      }}
     >
       {t.task_code} {t.title}
     </Link>
@@ -192,7 +195,7 @@ function CalendarPage() {
         {mobile && view === "month" ? (
           <>
             <div className="card-surface overflow-hidden">
-              <div className="grid grid-cols-7 border-b bg-white text-center text-[12px] font-medium text-slate">
+              <div className="grid grid-cols-7 border-b bg-card text-center text-[12px] font-medium text-slate">
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
                   <div key={d} className="py-2">
                     {d}
@@ -287,7 +290,7 @@ function CalendarPage() {
           </section>
         ) : (
           <div className="card-surface overflow-hidden">
-            <div className="grid grid-cols-7 border-b bg-white text-center text-[12px] font-medium text-slate">
+            <div className="grid grid-cols-7 border-b bg-card text-center text-[12px] font-medium text-slate">
               {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
                 <div key={d} className="py-2">
                   {d}
