@@ -29,7 +29,7 @@ const CAN: { what: string; rows: [AccessRole, string][] }[] = [
       ["admin", "Settings, import, delete, team members and the audit log. Sees every task."],
       [
         "member",
-        "Works within the functional role: Director, Manager, Executive and Assistant Manager see every task and create, assign and update; Intern and User work on their own tasks.",
+        "Works within the functional role: CEO, COO, Managing Director, Director, Manager, Executive and Assistant Manager see every task and create, assign and update; Intern and User work on their own tasks.",
       ],
       [
         "guest",
@@ -63,7 +63,8 @@ export function AccessPanel() {
             <h3 className="section-title">App Control roles</h3>
             <p className="meta">
               Decides what each person can do in Nexus. This is separate from the functional role
-              (Director, Manager, ...) set under Setup &gt; Team Members, which describes the job.
+              (CEO, Director, Manager, ...) set under Setup &gt; Team Members, which describes the
+              job.
             </p>
           </div>
         </div>

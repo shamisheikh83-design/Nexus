@@ -85,7 +85,7 @@ function SortableCard({
     "--accent": card.accent,
     "--span-lg": size.w,
     "--span-md": Math.min(12, Math.max(3, Math.ceil(size.w / 2))),
-    "--span-sm": size.w >= 12 ? 12 : 6,
+    "--span-sm": size.w >= 8 ? 12 : 6,
   } as CSSProperties;
 
   // drag the bottom-right corner: snaps to grid columns (width) and 8px steps (height)

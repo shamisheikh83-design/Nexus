@@ -28,7 +28,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState, type ReactNode } from "react";
 import { SlidersHorizontal } from "@/lib/icons";
 import type { DashFilters } from "@/lib/queries";
-import { BANDS, type BandKey } from "@/lib/types";
+import { BANDS, canCreateTasks, roleLabel, type BandKey } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -260,7 +260,7 @@ function Dashboard() {
   const q = useDashboard(df);
   const d = q.data;
   const lk = useLookups();
-  const { member } = useSession();
+  const { member, scope } = useSession();
   const [prefs, setPrefs] = usePrefs();
   // edit mode is entered from Settings > Appearance (?edit=1) and left with "Done"
   const editing = !!s.edit;
@@ -307,6 +307,65 @@ function Dashboard() {
             </span>
             <span className="meta mt-1.5 block">{k.label}</span>
           </Link>
+        ),
+      });
+    }
+    // one card per team member (managers see everyone, others only themselves)
+    const openIds = lk.statuses
+      .filter((x) => !x.is_closed && x.system_key !== "in_progress")
+      .map((x) => x.id);
+    const progressId = lk.statuses.find((x) => x.system_key === "in_progress")?.id;
+    for (const m of lk.members) {
+      if (!canCreateTasks(scope) && m.id !== member?.id) continue;
+      const row = d?.members.find((x) => x.id === m.id);
+      const stat = (
+        label: string,
+        value: number | undefined,
+        extra: Parameters<typeof dashLink>[1],
+      ) => (
+        <Link
+          to="/tasks"
+          search={L({ assigneeId: m.id, ...extra }) as never}
+          aria-label={`${m.full_name}, ${label}: ${value ?? "…"}`}
+          className="block min-w-0 rounded-md border bg-background/60 px-2 py-1.5 text-center hover:bg-foreground/[.05] max-md:min-h-11"
+        >
+          <span className="block text-[17px] font-semibold leading-none tnum">{value ?? "…"}</span>
+          <span className="meta mt-1 block truncate">{label}</span>
+        </Link>
+      );
+      out.push({
+        id: `mem:${m.id}`,
+        title: m.full_name,
+        accent: "#344b68",
+        content: (
+          <div className="h-full p-3.5">
+            <div className="flex items-center gap-2.5">
+              <Avatar name={m.full_name} size={30} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium">{m.full_name}</span>
+                <span className="meta block truncate">{roleLabel(m.role)}</span>
+              </span>
+              <Link
+                to="/tasks"
+                search={L({ assigneeId: m.id, state: "all" }) as never}
+                aria-label={`${m.full_name}, all tasks: ${row?.total ?? "…"}`}
+                className="min-h-11 min-w-11 rounded-md px-1.5 py-1 text-right hover:bg-foreground/[.05]"
+              >
+                <b className="block text-[20px] font-semibold leading-none tnum">
+                  {row?.total ?? "…"}
+                </b>
+                <span className="meta">{row?.total === 1 ? "task" : "tasks"}</span>
+              </Link>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {stat("Open", row?.open, { state: "open", statusIds: openIds })}
+              {stat("In Progress", row?.inProgress, {
+                state: "open",
+                statusIds: progressId ? [progressId] : [],
+              })}
+              {stat("Closed", row?.closed, { state: "closed" })}
+            </div>
+          </div>
         ),
       });
     }
@@ -505,7 +564,23 @@ function Dashboard() {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d, lk.categories, s.co, s.who, s.cat, s.pri, s.status, s.df, s.from, s.to, highId]);
+  }, [
+    d,
+    lk.categories,
+    lk.members,
+    lk.statuses,
+    scope,
+    member?.id,
+    s.co,
+    s.who,
+    s.cat,
+    s.pri,
+    s.status,
+    s.df,
+    s.from,
+    s.to,
+    highId,
+  ]);
 
   const ids = useMemo(() => cards.map((c) => c.id), [cards]);
   const layout: DashLayout = useMemo(
@@ -514,6 +589,7 @@ function Dashboard() {
         prefs.dashLayout,
         defaultOrder({
           kpis: ids.filter((i) => i.startsWith("kpi:")),
+          members: ids.filter((i) => i.startsWith("mem:")),
           categories: ids.filter((i) => i.startsWith("cat:")),
           attention: ids.filter((i) => i.startsWith("att:")),
         }),

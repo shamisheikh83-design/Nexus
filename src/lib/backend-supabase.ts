@@ -251,6 +251,7 @@ export const supabaseBackend: Backend = {
     if (r.error) throw new RuleError(friendly(r.error));
     const d = r.data as {
       kpis: DashboardData["kpis"];
+      members?: { id: string; open: number; inProgress: number; closed: number }[];
       categories: { id: string; open: number; closed: number }[];
       ageing: Record<string, number | string>[];
       attention: Record<
@@ -313,6 +314,16 @@ export const supabaseBackend: Backend = {
       kpis: Object.fromEntries(
         Object.entries(d.kpis).map(([k, v]) => [k, Number(v)]),
       ) as DashboardData["kpis"],
+      members: lk.members
+        .filter((m) => m.is_active)
+        .sort((a, b) => a.full_name.localeCompare(b.full_name))
+        .map((m) => {
+          const x = d.members?.find((y) => y.id === m.id);
+          const open = Number(x?.open ?? 0),
+            inProgress = Number(x?.inProgress ?? 0),
+            closed = Number(x?.closed ?? 0);
+          return { id: m.id, open, inProgress, closed, total: open + inProgress + closed };
+        }),
       categories,
       ageing: [...rows, total] as DashboardData["ageing"],
       attention: [

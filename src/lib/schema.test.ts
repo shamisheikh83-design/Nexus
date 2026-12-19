@@ -17,19 +17,23 @@ describe("database schema", () => {
     expect(bad, `statements without WHERE:\n${bad.join("\n")}`).toEqual([]);
   });
 
-  it("allows exactly six functional roles (Director in, Admin out) and maps each to a permission tier", () => {
+  it("allows exactly nine functional roles (CEO, COO, Managing Director and Director in, Admin out) and maps each to a permission tier", () => {
     const check = /role in \(([^)]*)\)/.exec(sql)?.[1] ?? "";
     const roles = check.split(",").map((r) => r.trim().replace(/'/g, ""));
     expect(roles.sort()).toEqual([
       "assistant_manager",
+      "ceo",
+      "coo",
       "director",
       "executive",
       "intern",
       "manager",
+      "managing_director",
       "user",
     ]);
     for (const r of roles) expect(sql).toMatch(new RegExp(`'${r}'`));
-    expect(sql).toMatch(/when 'director' then 'manager'/);
+    for (const r of ["ceo", "coo", "managing_director", "director"])
+      expect(sql).toMatch(new RegExp(`when '${r}' then 'manager'`));
     expect(sql).toMatch(/when 'executive' then 'manager'/);
     expect(sql).toMatch(/when 'assistant_manager' then 'manager'/);
   });

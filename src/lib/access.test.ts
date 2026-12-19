@@ -40,7 +40,8 @@ describe("App Control role + functional role", () => {
     expect(effectiveTier("super_user", "intern")).toBe("admin");
     expect(effectiveTier("admin", "user")).toBe("admin");
     expect(effectiveTier("guest", "director")).toBe("guest");
-    expect(effectiveTier("member", "director")).toBe("manager");
+    for (const r of ["ceo", "coo", "managing_director", "director"] as const)
+      expect(effectiveTier("member", r)).toBe("manager");
     expect(effectiveTier("member", "manager")).toBe("manager");
     expect(effectiveTier("member", "executive")).toBe("manager");
     expect(effectiveTier("member", "assistant_manager")).toBe("manager");

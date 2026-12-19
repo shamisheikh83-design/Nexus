@@ -474,3 +474,44 @@ describe("Default company", () => {
     expect(Object.keys(getDB().settings)).not.toContain("default_company_id");
   });
 });
+
+describe("team member cards", () => {
+  it("count each member's tasks as Open, In Progress and Closed (and they add up)", () => {
+    const d = getDB();
+    const eht = d.members[0]!;
+    const sm = d.members[1]!;
+    const t = (title: string, who: string, key: "not_started" | "in_progress" | "pending") =>
+      mk({ title, assigned_to_id: who, status_id: statusByKey(key).id });
+    t("a", eht.id, "not_started");
+    t("b", eht.id, "pending");
+    t("c", eht.id, "in_progress");
+    const done = t("d", eht.id, "in_progress");
+    updateTask(admin, done.id, { status_id: statusByKey("completed").id });
+    t("e", sm.id, "in_progress");
+
+    const rows = dashboard(localCtx(admin), {}).members;
+    const e = rows.find((r) => r.id === eht.id)!;
+    expect(e).toMatchObject({ open: 2, inProgress: 1, closed: 1, total: 4 });
+    expect(rows.find((r) => r.id === sm.id)).toMatchObject({
+      open: 0,
+      inProgress: 1,
+      closed: 0,
+      total: 1,
+    });
+    // the three numbers match the lists behind them
+    const open = d.statuses
+      .filter((s) => !s.is_closed && s.system_key !== "in_progress")
+      .map((s) => s.id);
+    expect(queryTasks(admin, { assigneeId: eht.id, state: "open", statusIds: open }).total).toBe(
+      e.open,
+    );
+    expect(
+      queryTasks(admin, {
+        assigneeId: eht.id,
+        state: "open",
+        statusIds: [statusByKey("in_progress").id],
+      }).total,
+    ).toBe(e.inProgress);
+    expect(queryTasks(admin, { assigneeId: eht.id, state: "closed" }).total).toBe(e.closed);
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * Two separate role systems:
  *  - App Control role (`AccessRole`): what someone may do in the app: Super User, Admin, Member or Guest.
- *  - Functional role (`MemberRole`): the job someone does: Director, Manager, Executive, ... It decides what a
+ *  - Functional role (`MemberRole`): the job someone does: CEO, COO, Managing Director, Director, Manager, ... It decides what a
  *    Member can do (managers-and-above see every task and can create and assign; interns and users work on their own).
  * `effectiveTier` combines the two into the `Role` tier that the screens and the database rules use.
  */
@@ -20,7 +20,7 @@ export const ACCESS_ROLES: { value: AccessRole; label: string; hint: string }[] 
   {
     value: "member",
     label: "Member",
-    hint: "Works within their functional role (Director, Manager, ... or Intern)",
+    hint: "Works within their functional role (CEO, Director, Manager, ... or Intern)",
   },
   {
     value: "guest",
@@ -35,8 +35,34 @@ export const accessLabel = (a: AccessRole | string | undefined) =>
 export type Role = "admin" | "manager" | "user" | "guest";
 /** The job role chosen for a team member. Each maps to a permission tier for Members (see `roleTier`). */
 export type MemberRole =
-  "director" | "manager" | "executive" | "assistant_manager" | "intern" | "user";
+  | "ceo"
+  | "coo"
+  | "managing_director"
+  | "director"
+  | "manager"
+  | "executive"
+  | "assistant_manager"
+  | "intern"
+  | "user";
 export const MEMBER_ROLES: { value: MemberRole; label: string; tier: Role; hint: string }[] = [
+  {
+    value: "ceo",
+    label: "CEO",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
+  },
+  {
+    value: "coo",
+    label: "COO",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
+  },
+  {
+    value: "managing_director",
+    label: "Managing Director",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
+  },
   {
     value: "director",
     label: "Director",

@@ -13,31 +13,45 @@ export interface DashLayout {
   sizes: Record<string, CardSize>;
 }
 
-export type CardKind = "kpi" | "category" | "ageing" | "attention";
+export type CardKind = "kpi" | "member" | "category" | "ageing" | "attention";
 export const kindOf = (id: string): CardKind =>
   id.startsWith("kpi:")
     ? "kpi"
-    : id.startsWith("cat:")
-      ? "category"
-      : id === "ageing"
-        ? "ageing"
-        : "attention";
+    : id.startsWith("mem:")
+      ? "member"
+      : id.startsWith("cat:")
+        ? "category"
+        : id === "ageing"
+          ? "ageing"
+          : "attention";
 
 export const DEFAULT_WIDTH: Record<CardKind, number> = {
   kpi: 3,
+  member: 8,
   category: 6,
   ageing: 24,
   attention: 12,
 };
-export const MIN_WIDTH: Record<CardKind, number> = { kpi: 3, category: 4, ageing: 8, attention: 6 };
+export const MIN_WIDTH: Record<CardKind, number> = {
+  kpi: 3,
+  member: 4,
+  category: 4,
+  ageing: 8,
+  attention: 6,
+};
 export const MIN_HEIGHT = 72;
 export const HEIGHT_STEP = 8;
 
 export const defaultSize = (id: string): CardSize => ({ w: DEFAULT_WIDTH[kindOf(id)], h: null });
 
-/** Default card order: KPIs, categories, ageing, attention lists. */
-export function defaultOrder(ids: { kpis: string[]; categories: string[]; attention: string[] }) {
-  return [...ids.kpis, ...ids.categories, "ageing", ...ids.attention];
+/** Default card order: KPIs, team members, categories, ageing, attention lists. */
+export function defaultOrder(ids: {
+  kpis: string[];
+  members?: string[];
+  categories: string[];
+  attention: string[];
+}) {
+  return [...ids.kpis, ...(ids.members ?? []), ...ids.categories, "ageing", ...ids.attention];
 }
 
 const clampW = (id: string, w: number) =>

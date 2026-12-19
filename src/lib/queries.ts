@@ -121,6 +121,27 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
     closed30: within30.length,
     closedAll: closed.length,
   };
+  // one summary per team member: Open (not started, pending, waiting, on hold), In Progress, Closed
+  const members = d.members
+    .filter((m) => m.is_active)
+    .sort((a, b) => a.full_name.localeCompare(b.full_name))
+    .map((m) => {
+      const mine = base.filter((t) => t.assigned_to_id === m.id);
+      const inProgress = mine.filter(
+        (t) => t.state === "Open" && t.status_key === "in_progress",
+      ).length;
+      const openOther = mine.filter(
+        (t) => t.state === "Open" && t.status_key !== "in_progress",
+      ).length;
+      const closedN = mine.filter((t) => t.state === "Closed").length;
+      return {
+        id: m.id,
+        open: openOther,
+        inProgress,
+        closed: closedN,
+        total: openOther + inProgress + closedN,
+      };
+    });
   const categories = d.categories
     .filter((c) => c.is_active)
     .sort((a, b) => a.sort_order - b.sort_order)
@@ -196,7 +217,7 @@ export function dashboard(ctx: Ctx, f: DashFilters) {
       (t) => `${t.days_open}d open`,
     ),
   ];
-  return { kpis, categories, ageing, attention, today };
+  return { kpis, members, categories, ageing, attention, today };
 }
 
 export type DashboardData = ReturnType<typeof dashboard>;

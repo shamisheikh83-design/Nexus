@@ -61,7 +61,7 @@ create table public.team_members (
   email text,
   user_id uuid unique references auth.users(id) on delete set null,   -- null = assignable, cannot sign in
   -- functional role: the job someone does. What a Member may do follows from it (see role_tier)
-  role text not null default 'user' check (role in ('director','manager','executive','assistant_manager','intern','user')),
+  role text not null default 'user' check (role in ('ceo','coo','managing_director','director','manager','executive','assistant_manager','intern','user')),
   -- App Control role: what someone may do in the app
   access text not null default 'member' check (access in ('super_user','admin','member','guest')),
   -- who this person is responsible to (another team member); drives the dashboard ageing rows
@@ -135,11 +135,12 @@ create or replace function public.my_access() returns text
 language sql stable security definer set search_path = public as
 $$ select access from public.team_members where user_id = auth.uid() and is_active $$;
 
--- Permission tiers for the functional role. Director, Manager, Executive and Assistant Manager work at manager level
+-- Permission tiers for the functional role. CEO, COO, Managing Director, Director, Manager, Executive and Assistant Manager work at manager level
 -- (see every task, create and assign); Intern and User work at user level (own tasks only). Change the mapping here only.
 create or replace function public.role_tier(r text) returns text
 language sql immutable as $$
-  select case r when 'director' then 'manager' when 'manager' then 'manager'
+  select case r when 'ceo' then 'manager' when 'coo' then 'manager' when 'managing_director' then 'manager'
+                when 'director' then 'manager' when 'manager' then 'manager'
                 when 'executive' then 'manager' when 'assistant_manager' then 'manager'
                 else 'user' end
 $$;
@@ -580,6 +581,11 @@ returns jsonb language sql stable security invoker set search_path = public as $
       'noDue', count(*) filter (where flag = 'Set Due Date'),
       'closed30', count(*) filter (where state = 'Closed' and closed_on >= public.today_pk() - 30),
       'closedAll', count(*) filter (where state = 'Closed')) from d),
+    'members', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id,
+        'open', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Open' and d.status_key is distinct from 'in_progress'),
+        'inProgress', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Open' and d.status_key = 'in_progress'),
+        'closed', (select count(*) from d where d.assigned_to_id = m.id and d.state = 'Closed'))), '[]')
+      from public.team_members m where m.is_active),
     'categories', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name,
         'open', (select count(*) from d where d.category_id = c.id and d.state = 'Open'),
         'closed', (select count(*) from d where d.category_id = c.id and d.state = 'Closed')) order by c.sort_order), '[]')
