@@ -1,4 +1,4 @@
-import { Columns3, Rows3, Search, SlidersHorizontal, X } from "@/lib/icons";
+import { ChevronsUpDown, Columns3, Rows3, Search, SlidersHorizontal, X } from "@/lib/icons";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -52,12 +52,14 @@ function FilterFields({
           <PopoverTrigger asChild>
             <Button
               variant="outline"
+              data-field
               className="h-9 w-full justify-between rounded-lg px-3 font-normal shadow-none max-md:min-h-11"
               aria-label="Status filter"
             >
               <span className="truncate">
                 {selStatus.length ? `${selStatus.length} selected` : "All statuses"}
               </span>
+              <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-60 p-2" align="start">
@@ -339,7 +341,7 @@ export function FilterBar({
   ].filter(Boolean).length;
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="filter-zone flex flex-wrap items-center gap-2">
         {!opts.hideState && (
           <Segmented
             value={(f.state ?? "open") as "open" | "closed" | "all"}
@@ -372,7 +374,7 @@ export function FilterBar({
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="hidden w-[560px] md:block">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="filter-zone grid grid-cols-2 gap-3">
               <FilterFields f={f} onChange={onChange} opts={opts} />
             </div>
           </PopoverContent>
@@ -433,7 +435,7 @@ export function FilterBar({
             <SheetTitle>Filters</SheetTitle>
             <SheetDescription className="sr-only">Filter the task list</SheetDescription>
           </SheetHeader>
-          <div className="mt-4 space-y-3">
+          <div className="filter-zone mt-4 space-y-3">
             <FilterFields f={f} onChange={onChange} opts={opts} />
           </div>
           <Button className="mt-5 w-full max-md:min-h-11" onClick={() => setSheet(false)}>

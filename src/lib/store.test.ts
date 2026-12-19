@@ -21,12 +21,13 @@ import {
   reopenTask,
   resetDB,
   RuleError,
+  deleteLookup,
   saveLookup,
   statusByKey,
   updateTask,
   type NewTaskInput,
 } from "./store";
-import type { Scope } from "./types";
+import { defaultCompanyId, type Scope } from "./types";
 
 let admin: Scope;
 let base: NewTaskInput;
@@ -423,5 +424,53 @@ describe("Responsible To", () => {
     expect(queryTasks(admin, { state: "open", responsibleToId: "none" }).total).toBe(2);
     const t = queryTasks(admin, { state: "open", responsibleToId: eht.id }).rows[0]!;
     expect(t.responsible_to_name).toBe("Ehtisham");
+  });
+});
+
+describe("Default company", () => {
+  it("is always exactly one company, set on the company itself", () => {
+    const d = getDB();
+    const first = d.companies[0]!;
+    expect(first.is_default).toBe(true);
+    expect(defaultCompanyId(d.companies)).toBe(first.id);
+
+    // a second company becomes the default when switched on, and the first one stops being it
+    const second = saveLookup(admin, "companies", {
+      name: "Second Co",
+      short_code: "SEC",
+      is_active: true,
+      is_default: true,
+      sort_order: 2,
+    } as never) as unknown as { id: string };
+    expect(d.companies.filter((c) => c.is_default).map((c) => c.id)).toEqual([second.id]);
+    expect(defaultCompanyId(d.companies)).toBe(second.id);
+
+    // new companies are not the default; the default can't be unset, deactivated or deleted
+    const third = saveLookup(admin, "companies", {
+      name: "Third Co",
+      short_code: "THI",
+      is_active: true,
+      is_default: false,
+      sort_order: 3,
+    } as never) as unknown as { id: string };
+    expect(d.companies.filter((c) => c.is_default)).toHaveLength(1);
+    expect(() =>
+      saveLookup(admin, "companies", {
+        ...d.companies.find((c) => c.id === second.id)!,
+        is_default: false,
+      } as never),
+    ).toThrow(/another company/);
+    expect(() =>
+      saveLookup(admin, "companies", {
+        ...d.companies.find((c) => c.id === second.id)!,
+        is_active: false,
+      } as never),
+    ).toThrow(/default/);
+    expect(() => deleteLookup(admin, "companies", second.id)).toThrow(/default/);
+    expect(() => deleteLookup(admin, "companies", third.id)).not.toThrow();
+  });
+  it("tasks no longer have a default assignee: settings carry none", () => {
+    expect(Object.keys(getDB().settings)).not.toContain("default_assignee_id");
+    expect(Object.keys(getDB().settings)).not.toContain("default_company_id");
   });
 });

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
-import { Combobox, FLAG_COLOR, Segmented, tone } from "@/components/app/bits";
+import { Combobox, FLAG_COLOR, FilterGrid, Segmented, tone } from "@/components/app/bits";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
@@ -143,8 +143,8 @@ function CalendarPage() {
             ]}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-44">
+        <FilterGrid cols={3}>
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Assigned To"
               allowClear
@@ -158,7 +158,7 @@ function CalendarPage() {
               }))}
             />
           </div>
-          <div className="w-48">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Category"
               allowClear
@@ -172,7 +172,7 @@ function CalendarPage() {
             <Switch checked={showClosed} onCheckedChange={setShowClosed} aria-label="Show closed" />
             Show closed
           </label>
-        </div>
+        </FilterGrid>
 
         {overdue.length > 0 && (
           <section aria-label="Overdue tasks" className="card-surface border-st-red/30 p-3">

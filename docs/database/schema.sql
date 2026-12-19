@@ -23,9 +23,12 @@ create table public.companies (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
   short_code text not null default '',
+  -- exactly one company is the default for new tasks and imports (kept by guard_companies)
+  is_default boolean not null default false,
   is_active boolean not null default true,
   sort_order int not null default 0
 );
+create unique index companies_one_default on public.companies (is_default) where is_default;
 create table public.categories (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
@@ -69,8 +72,6 @@ create unique index team_members_name_uq on public.team_members (lower(full_name
 
 create table public.app_settings (
   id boolean primary key default true check (id),                      -- single row
-  default_company_id uuid references public.companies(id),
-  default_assignee_id uuid references public.team_members(id),
   task_code_prefix text not null default 'T-',
   next_task_number int not null default 1 check (next_task_number >= 1),
   due_soon_days int not null default 7 check (due_soon_days >= 1),
@@ -94,6 +95,30 @@ begin
 end $$;
 create trigger statuses_guard before update or delete on public.statuses
   for each row execute function public.guard_statuses();
+
+
+-- Exactly one default company: turning it on elsewhere moves it; the default can't be unset, deactivated or deleted.
+create or replace function public.guard_companies() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 then return coalesce(new, old); end if;   -- the move below fires this trigger on the other row
+  if tg_op = 'DELETE' then
+    if old.is_default then raise exception 'Make another company the default before deleting this one'; end if;
+    return old;
+  end if;
+  if tg_op = 'INSERT' and not new.is_default and not exists (select 1 from public.companies where is_default) then
+    new.is_default := true;                                           -- the first company is the default
+  end if;
+  if new.is_default then
+    if not new.is_active then raise exception 'Make another company the default before deactivating this one'; end if;
+    update public.companies set is_default = false where is_default and id <> new.id;
+  elsif tg_op = 'UPDATE' and old.is_default then
+    raise exception 'Choose another company as the default instead';
+  end if;
+  return new;
+end $$;
+create trigger companies_guard before insert or update or delete on public.companies
+  for each row execute function public.guard_companies();
 
 -- ---------------------------------------------------------------------
 -- Current user helpers (SECURITY DEFINER so RLS policies can use them)
@@ -718,11 +743,10 @@ insert into public.categories (name, icon, color, sort_order) values
   ('Admin & Ops','Briefcase','#4388d6',1), ('Branding & Marketing','Megaphone','#d99a35',2),
   ('Sales & Reports','TrendingUp','#26966f',3), ('Finance & Bills','Wallet','#344b68',4),
   ('IT & Systems','Monitor','#8792a2',5), ('HR & Team','Users','#4388d6',6), ('Reminders','Bell','#d9534f',7);
-insert into public.companies (name, short_code, sort_order) values ('Default Company','DEF',1);
+insert into public.companies (name, short_code, sort_order, is_default) values ('Default Company','DEF',1,true);
 insert into public.team_members (full_name, short_code, role, access) values
   ('Ehtisham','EHT','director','super_user'), ('Sir Munir','SM','director','super_user');
-insert into public.app_settings (default_company_id, default_assignee_id)
-  select (select id from public.companies limit 1), (select id from public.team_members where short_code='EHT');
+insert into public.app_settings default values;
 
 -- First sign-in: link the auth user to the seeded/invited team member with the same email.
 create or replace function public.link_my_account() returns void
@@ -746,7 +770,7 @@ begin
   loop
     execute format('revoke execute on function %s from public, anon', r.sig);
     if r.proname in ('log_event','log_val','guard_statuses','forbid_change','tasks_before_insert','tasks_before_update',
-                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings','guard_team_members') then
+                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings','guard_team_members','guard_companies') then
       execute format('revoke execute on function %s from authenticated', r.sig);
     else
       execute format('grant execute on function %s to authenticated', r.sig);

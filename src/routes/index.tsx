@@ -1,10 +1,17 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "@/lib/icons";
+import { ArrowRight, ChevronsUpDown } from "@/lib/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Avatar, CategoryIcon, Combobox, DateField, EmptyState } from "@/components/app/bits";
+import {
+  Avatar,
+  CategoryIcon,
+  Combobox,
+  DateField,
+  EmptyState,
+  FilterGrid,
+} from "@/components/app/bits";
 import { DashboardGrid, type DashCardDef } from "@/components/app/DashboardGrid";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { dashFromSearch, dashLink, parseDashSearch, type DashSearch } from "@/lib/filters";
@@ -51,13 +58,8 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
           </span>
         </Button>
       )}
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center",
-          mobile && (open ? "mt-2.5" : "hidden"),
-        )}
-      >
-        <div className="md:w-40">
+      <FilterGrid cols={4} className={cn(mobile && (open ? "mt-2.5" : "hidden"))}>
+        <div className="min-w-0">
           <Combobox
             ariaLabel="Company"
             allowClear
@@ -67,7 +69,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
             options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
           />
         </div>
-        <div className="md:w-40">
+        <div className="min-w-0">
           <Combobox
             ariaLabel="Assigned To"
             allowClear
@@ -81,7 +83,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
             }))}
           />
         </div>
-        <div className="md:w-44">
+        <div className="min-w-0">
           <Combobox
             ariaLabel="Category"
             allowClear
@@ -91,7 +93,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
             options={lk.categories.map((c) => ({ value: c.id, label: c.name }))}
           />
         </div>
-        <div className="md:w-36">
+        <div className="min-w-0">
           <Combobox
             ariaLabel="Priority"
             allowClear
@@ -106,9 +108,13 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
             <Button
               variant="outline"
               aria-label="Status filter"
-              className="h-9 justify-start font-normal shadow-none max-md:min-h-11 md:w-36"
+              data-field
+              className="h-9 w-full justify-between rounded-lg px-3 font-normal shadow-none max-md:min-h-11"
             >
-              {sel.length ? `${sel.length} statuses` : "All statuses"}
+              <span className="truncate">
+                {sel.length ? `${sel.length} statuses` : "All statuses"}
+              </span>
+              <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-56 p-2">
@@ -130,8 +136,8 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
             ))}
           </PopoverContent>
         </Popover>
-        <div className="col-span-2 flex flex-wrap items-center gap-2">
-          <div className="w-28">
+        <>
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Date field"
               value={s.df ?? "raised"}
@@ -143,7 +149,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
               ]}
             />
           </div>
-          <div className="w-36">
+          <div className="min-w-0">
             <DateField
               ariaLabel="From date"
               placeholder="From"
@@ -151,7 +157,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
               onChange={(v) => set({ from: v ?? undefined })}
             />
           </div>
-          <div className="w-36">
+          <div className="min-w-0">
             <DateField
               ariaLabel="To date"
               placeholder="To"
@@ -163,6 +169,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
             <Button
               variant="ghost"
               size="sm"
+              className="w-full justify-start max-md:min-h-11"
               onClick={() =>
                 set({
                   co: undefined,
@@ -179,8 +186,8 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
               Clear
             </Button>
           )}
-        </div>
-      </div>
+        </>
+      </FilterGrid>
     </div>
   );
 }

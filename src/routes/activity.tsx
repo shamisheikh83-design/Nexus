@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Combobox, DateField, EmptyState } from "@/components/app/bits";
+import { Combobox, DateField, EmptyState, FilterGrid } from "@/components/app/bits";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { TimelineItem } from "@/components/app/Timeline";
 import { dateInPK, fmtDate, fmtDateTime } from "@/lib/dates";
@@ -91,11 +91,11 @@ function Activity() {
         }
       />
       <PageBody>
-        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
-          <div className="md:w-36">
+        <FilterGrid cols={6}>
+          <div className="min-w-0">
             <DateField ariaLabel="From date" placeholder="From" value={from} onChange={setFrom} />
           </div>
-          <div className="md:w-36">
+          <div className="min-w-0">
             <DateField ariaLabel="To date" placeholder="To" value={to} onChange={setTo} />
           </div>
           <Input
@@ -103,9 +103,9 @@ function Activity() {
             onChange={(e) => setTask(e.target.value)}
             placeholder="Task code or title"
             aria-label="Task"
-            className="col-span-2 h-9 md:w-52 max-md:min-h-11"
+            className="col-span-2 h-9 w-full md:col-span-1 max-md:min-h-11"
           />
-          <div className="md:w-40">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Person"
               allowClear
@@ -115,7 +115,7 @@ function Activity() {
               options={lk.allMembers.map((m) => ({ value: m.id, label: m.full_name }))}
             />
           </div>
-          <div className="md:w-44">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Event type"
               allowClear
@@ -125,7 +125,7 @@ function Activity() {
               options={TYPES.map(([v, l]) => ({ value: v, label: l }))}
             />
           </div>
-          <div className="md:w-36">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Source"
               allowClear
@@ -138,7 +138,7 @@ function Activity() {
               ]}
             />
           </div>
-        </div>
+        </FilterGrid>
         {feed.isLoading ? (
           <Skeleton className="h-64 w-full rounded-[10px]" />
         ) : !rows.length ? (

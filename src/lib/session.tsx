@@ -23,8 +23,6 @@ export function useDBVersion() {
 }
 
 const EMPTY_SETTINGS: Settings = {
-  default_company_id: "",
-  default_assignee_id: "",
   task_code_prefix: "T-",
   next_task_number: 1,
   due_soon_days: 7,

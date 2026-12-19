@@ -4,7 +4,7 @@ import type { Backend, BulkResult, LookupTable, Lookups } from "./backend";
 import { checkMemberChange } from "./access";
 import { addDays, todayPK } from "./dates";
 import type { AttentionGroup, DashboardData, DashFilters } from "./queries";
-import { BANDS, type Member } from "./types";
+import { BANDS, defaultCompanyId, type Member } from "./types";
 import { buildSummary, type ImportPlan } from "./importer";
 import { RuleError, type DB, type FeedItem } from "./store";
 import type {
@@ -567,6 +567,20 @@ export const supabaseBackend: Backend = {
       if (old?.system_key && payload.is_closed !== undefined && payload.is_closed !== old.is_closed)
         throw new RuleError("System statuses can't change between open and closed.");
     }
+    if (table === "companies") {
+      const before = row.id ? lk.companies.find((c) => c.id === row.id) : undefined;
+      const others = lk.companies.filter((c) => c.id !== row.id);
+      const next = { ...before, ...(payload as object) } as {
+        is_default?: boolean;
+        is_active?: boolean;
+      };
+      if (!others.some((c) => c.is_default && c.is_active) && next.is_active !== false)
+        payload.is_default = true;
+      else if (before?.is_default && next.is_default === false)
+        throw new RuleError("Choose another company as the default instead.");
+      if ((payload.is_default ?? before?.is_default) && next.is_active === false)
+        throw new RuleError("Make another company the default before deactivating this one.");
+    }
     if (table === "members") {
       const before = row.id ? lk.members.find((m) => m.id === row.id) : undefined;
       const why = checkMemberChange(
@@ -622,6 +636,8 @@ export const supabaseBackend: Backend = {
     if (used.error) throw new RuleError(friendly(used.error));
     const lk = await cachedLookups();
     const row = (lk[table] as { id: string; name: string }[]).find((x) => x.id === id);
+    if (table === "companies" && (row as unknown as { is_default?: boolean })?.is_default)
+      throw new RuleError("Make another company the default before deleting this one.");
     if (used.count)
       throw new RuleError(
         `${used.count} task${used.count === 1 ? " uses" : "s use"} "${row?.name ?? "this item"}". Deactivate it instead.`,
@@ -762,8 +778,8 @@ export const supabaseBackend: Backend = {
       return made.get(key)!;
     };
     const defaults: Record<string, string> = {
-      company: lk.settings.default_company_id,
-      assignee: lk.settings.default_assignee_id,
+      company: defaultCompanyId(lk.companies),
+      assignee: scope.memberId,
       category: lk.categories.find((c) => c.is_active)!.id,
       priority: (lk.priorities.find((p) => p.rank === 2) ?? lk.priorities[0]!).id,
       status: lk.statuses.find((s) => s.system_key === "not_started")!.id,

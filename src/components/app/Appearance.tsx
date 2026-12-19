@@ -1,5 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { Check, LayoutGrid, Moon, RotateCcw, Sun, PackGlyph, ICON_PACKS } from "@/lib/icons";
+import {
+  BarChart3,
+  CalendarDays,
+  Check,
+  ICON_PACKS,
+  LayoutDashboard,
+  LayoutGrid,
+  ListChecks,
+  Moon,
+  PackGlyph,
+  RotateCcw,
+  Sun,
+} from "@/lib/icons";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -18,12 +30,14 @@ import { usePrefs } from "@/lib/session";
 import {
   BACKGROUNDS,
   DARK_THEMES,
+  DEEP_THEMES,
   LIGHT_THEMES,
   backgroundColor,
   palette,
   type ThemeDef,
 } from "@/lib/themes";
-import { CollapsibleSection } from "./Section";
+import { tone } from "./bits";
+import { CollapsibleSection, SectionGroup } from "./Section";
 import { cn } from "@/lib/utils";
 import { CardStylePicker } from "./DashboardGrid";
 
@@ -74,11 +88,17 @@ function ThemePreview({ t }: { t: ThemeDef }) {
     >
       <div
         className="w-[26%] space-y-1 p-1.5"
-        style={{ background: p.surface, borderRight: `1px solid ${p.border}` }}
+        style={{ background: p.side, borderRight: `1px solid ${p.border}` }}
       >
-        <div className="h-1.5 rounded-sm" style={{ background: p.softBlue }} />
-        <div className="h-1.5 w-4/5 rounded-sm" style={{ background: p.lightGrey }} />
-        <div className="h-1.5 w-3/5 rounded-sm" style={{ background: p.lightGrey }} />
+        <div className="h-1.5 rounded-sm" style={{ background: p.sideAccent }} />
+        <div
+          className="h-1.5 w-4/5 rounded-sm"
+          style={{ background: p.sideMuted, opacity: 0.45 }}
+        />
+        <div
+          className="h-1.5 w-3/5 rounded-sm"
+          style={{ background: p.sideMuted, opacity: 0.45 }}
+        />
       </div>
       <div className="flex-1 space-y-1 p-1.5">
         <div className="flex gap-1">
@@ -100,15 +120,13 @@ function ThemePreview({ t }: { t: ThemeDef }) {
   );
 }
 
-function ThemeGroup({
-  id,
+function ThemeGrid({
   title,
   hint,
   themes,
   selected,
   current,
 }: {
-  id: string;
   title: string;
   hint: string;
   themes: ThemeDef[];
@@ -116,7 +134,9 @@ function ThemeGroup({
   current: string;
 }) {
   return (
-    <CollapsibleSection id={id} title={title} hint={hint}>
+    <div>
+      <h4 className="text-[13.5px] font-semibold">{title}</h4>
+      <p className="meta mb-2.5">{hint}</p>
       <div
         role="radiogroup"
         aria-label={title}
@@ -150,7 +170,7 @@ function ThemeGroup({
           );
         })}
       </div>
-    </CollapsibleSection>
+    </div>
   );
 }
 
@@ -313,79 +333,200 @@ function DockPicker() {
   );
 }
 
+/** A small copy of the app drawn with the live theme, background, icons and panel position. */
+function AppearancePreview() {
+  const { dock } = useAppearance();
+  const row = dock === "top" || dock === "bottom";
+  const nav: [typeof LayoutDashboard, string][] = [
+    [LayoutDashboard, "Dashboard"],
+    [ListChecks, "All Tasks"],
+    [CalendarDays, "Calendar"],
+    [BarChart3, "Reports"],
+  ];
+  return (
+    <section className="card-surface p-3" aria-label="Preview">
+      <div className="mb-2 flex items-center justify-between">
+        <h3 className="section-title">Preview</h3>
+        <span className="meta">Changes show here and across the whole app straight away</span>
+      </div>
+      <div
+        data-testid="appearance-preview"
+        className={cn(
+          "flex h-[230px] overflow-hidden rounded-lg border bg-background",
+          dock === "left" && "flex-row",
+          dock === "right" && "flex-row-reverse",
+          dock === "top" && "flex-col",
+          dock === "bottom" && "flex-col-reverse",
+        )}
+      >
+        <div
+          className={cn(
+            "side-scope flex shrink-0 gap-1 bg-sidebar p-2 text-sidebar-foreground",
+            row ? "h-11 flex-row items-center border-b" : "w-36 flex-col border-r",
+            dock === "bottom" && "border-b-0 border-t",
+            dock === "right" && "border-l border-r-0",
+            "border-sidebar-border",
+          )}
+        >
+          <span
+            className={cn(
+              "flex items-center gap-1.5 px-1 text-[12px] font-semibold",
+              !row && "mb-1",
+            )}
+          >
+            <span className="grid size-5 place-items-center rounded bg-primary text-[10px] text-primary-foreground">
+              N
+            </span>
+            {!row && "Nexus"}
+          </span>
+          {nav.map(([Icon, label], i) => (
+            <span
+              key={label}
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11.5px]",
+                i === 0 ? "bg-sidebar-accent font-medium" : "text-sidebar-foreground/80",
+              )}
+            >
+              <Icon className="nav-icon size-3.5 shrink-0" />
+              <span className={cn(row && "max-sm:hidden")}>{label}</span>
+            </span>
+          ))}
+        </div>
+        <div className="min-w-0 flex-1 space-y-2 overflow-hidden p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[13px] font-semibold text-navy">Dashboard</span>
+            <span className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
+              New Task
+            </span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              ["5", "Open"],
+              ["2", "Overdue"],
+              ["1", "Closed"],
+            ].map(([n, l]) => (
+              <div key={l} className="rounded-lg border bg-card px-2.5 py-2">
+                <div className="text-[17px] font-semibold leading-none text-navy">{n}</div>
+                <div className="mt-1 text-[11px] text-slate">{l}</div>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-lg border bg-card">
+            {[
+              ["T-001", "Renew trade licence", "#d9534f", "High"],
+              ["T-002", "Approve campaign creative", "#d99a35", "Medium"],
+            ].map(([c, t, col, pri]) => (
+              <div
+                key={c}
+                className="flex items-center gap-2 border-b px-2.5 py-1.5 text-[11.5px] last:border-0"
+              >
+                <span className="text-slate">{c}</span>
+                <span className="flex-1 truncate text-navy">{t}</span>
+                <span
+                  className="rounded px-1.5 py-0.5 text-[10.5px] font-medium"
+                  style={{ background: col + "26", color: tone(col!) }}
+                >
+                  {pri}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** Settings > Appearance: available to everyone, applies to this device (and, for the dashboard, this login). */
 export function AppearancePanel() {
   const a = useAppearance();
   const [prefs, setPrefs] = usePrefs();
   const styleId = isStyle(prefs.dashStyle) ? prefs.dashStyle : DEFAULT_STYLE;
+  const current = activeThemeId(a);
   return (
     <div className="space-y-4">
-      <CollapsibleSection id="ap-mode" title="Dark mode" hint="On or off, for this device">
-        <DarkModeSwitch className="text-[14px]" />
-        <p className="meta mt-1">
-          Dark mode uses your chosen dark theme; switching it off returns to your chosen light
-          theme. You can also flip it from the navigation panel, next to your name.
-        </p>
-      </CollapsibleSection>
-      <ThemeGroup
-        id="ap-light"
-        title="Light themes"
-        hint="Soft mid-tone colours. The Nexus default is the original look."
-        themes={LIGHT_THEMES}
-        selected={a.light}
-        current={activeThemeId(a)}
-      />
-      <ThemeGroup
-        id="ap-dark"
-        title="Dark themes"
-        hint="Choosing one turns dark mode on."
-        themes={DARK_THEMES}
-        selected={a.dark}
-        current={activeThemeId(a)}
-      />
-      <CollapsibleSection
-        id="ap-bg"
-        title="Background colours"
-        hint="The page behind the cards. Themes colour everything else, including the navigation panel."
-      >
-        <BackgroundPicker />
-      </CollapsibleSection>
-      <CollapsibleSection
-        id="ap-dock"
-        title="Navigation panel position"
-        hint="Dock the panel to the left, right, top or bottom of the screen (phones always use the bottom bar)"
-      >
-        <DockPicker />
-      </CollapsibleSection>
-      <CollapsibleSection
-        id="ap-icons"
-        title="Icon packs"
-        hint="Restyle every icon in the app. Packs use open-licensed icon sets in each system's style."
-      >
-        <IconPackPicker />
-      </CollapsibleSection>
-      <CollapsibleSection
-        id="ap-cards"
-        title="Dashboard cards"
-        hint="Move and resize the cards, and pick how they look. Saved for your login on this device."
-      >
-        <div className="mb-3 flex flex-wrap gap-2">
-          <Button asChild>
-            <Link to="/" search={{ edit: true } as never}>
-              <LayoutGrid />
-              Edit dashboard layout
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setPrefs({ dashLayout: undefined, dashStyle: undefined })}
-          >
-            <RotateCcw />
-            Reset layout and style
-          </Button>
-        </div>
-        <CardStylePicker styleId={styleId} onStyle={(id) => setPrefs({ dashStyle: id })} />
-      </CollapsibleSection>
+      <AppearancePreview />
+      <SectionGroup storageKey="appearance-open" defaultOpen="ap-themes">
+        <CollapsibleSection
+          id="ap-themes"
+          title="Themes and dark mode"
+          hint="Light, deep colour and dark themes. Opening one section closes the others."
+        >
+          <div className="space-y-5">
+            <div>
+              <DarkModeSwitch className="text-[14px]" />
+              <p className="meta mt-1">
+                Dark mode uses your chosen dark theme; switching it off returns to your chosen light
+                theme. You can also flip it from the navigation panel, next to your name.
+              </p>
+            </div>
+            <ThemeGrid
+              title="Light themes"
+              hint="Soft mid-tone colours. The Nexus default is the original look."
+              themes={LIGHT_THEMES}
+              selected={a.light}
+              current={current}
+            />
+            <ThemeGrid
+              title="Deep colour themes"
+              hint="A light page with a dark-coloured navigation panel and bolder accents."
+              themes={DEEP_THEMES}
+              selected={a.light}
+              current={current}
+            />
+            <ThemeGrid
+              title="Dark themes"
+              hint="Choosing one turns dark mode on."
+              themes={DARK_THEMES}
+              selected={a.dark}
+              current={current}
+            />
+          </div>
+        </CollapsibleSection>
+        <CollapsibleSection
+          id="ap-bg"
+          title="Background colours"
+          hint="The page behind the cards. Themes colour everything else, including the navigation panel."
+        >
+          <BackgroundPicker />
+        </CollapsibleSection>
+        <CollapsibleSection
+          id="ap-dock"
+          title="Navigation panel position"
+          hint="Dock the panel to the left, right, top or bottom of the screen (phones always use the bottom bar)"
+        >
+          <DockPicker />
+        </CollapsibleSection>
+        <CollapsibleSection
+          id="ap-icons"
+          title="Icon packs"
+          hint="Restyle every icon in the app. Packs use open-licensed icon sets in each system's style."
+        >
+          <IconPackPicker />
+        </CollapsibleSection>
+        <CollapsibleSection
+          id="ap-cards"
+          title="Dashboard cards"
+          hint="Move and resize the cards, and pick how they look. Saved for your login on this device."
+        >
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Button asChild>
+              <Link to="/" search={{ edit: true } as never}>
+                <LayoutGrid />
+                Edit dashboard layout
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setPrefs({ dashLayout: undefined, dashStyle: undefined })}
+            >
+              <RotateCcw />
+              Reset layout and style
+            </Button>
+          </div>
+          <CardStylePicker styleId={styleId} onStyle={(id) => setPrefs({ dashStyle: id })} />
+        </CollapsibleSection>
+      </SectionGroup>
     </div>
   );
 }

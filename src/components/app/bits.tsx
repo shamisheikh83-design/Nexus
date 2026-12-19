@@ -116,6 +116,34 @@ export function CategoryIcon({
   );
 }
 
+/**
+ * A row of filter controls that always lines up: equal-width columns that adapt to the screen (2 on phones,
+ * `cols` on larger screens). Every control inside gets the slightly bolder `filter-zone` border.
+ */
+export function FilterGrid({
+  cols = 4,
+  className,
+  children,
+}: {
+  cols?: 3 | 4 | 6;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "filter-zone grid grid-cols-2 items-center gap-2.5",
+        cols === 3 && "md:grid-cols-3",
+        cols === 4 && "md:grid-cols-4",
+        cols === 6 && "md:grid-cols-3 xl:grid-cols-6",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /* ---- Combobox ----------------------------------------------------------- */
 export interface Opt {
   value: string;
@@ -270,6 +298,7 @@ export function DateField({
             id={id}
             type="button"
             variant="outline"
+            data-field
             aria-label={ariaLabel}
             className={cn(
               "h-9 w-full justify-start rounded-lg px-3 font-normal shadow-none max-md:min-h-11",

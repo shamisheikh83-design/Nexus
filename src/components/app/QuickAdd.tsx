@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { invalidateData } from "@/lib/hooks";
 import { loadPrefs, rememberUse, useLookups, useSession } from "@/lib/session";
 import { uid } from "@/lib/store";
+import { defaultCompanyId } from "@/lib/types";
 import { Combobox } from "./bits";
 
 /** Single-row inline add: Title → Category → Assigned To → Priority → Enter. */
@@ -38,7 +39,7 @@ export function QuickAddRow({
           ? prefs.lastCategory!
           : (lk.categories[0]?.id ?? "")),
     );
-    setWho(lk.settings.default_assignee_id);
+    setWho(member?.id ?? "");
     setPri(lk.priorities.find((p) => p.rank === 2)?.id ?? lk.priorities[0]?.id ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoryId, member?.id, lk.v]);
@@ -58,7 +59,7 @@ export function QuickAddRow({
           title,
           details: title,
           category_id: categoryId ?? cat,
-          company_id: lk.settings.default_company_id,
+          company_id: defaultCompanyId(lk.companies),
           assigned_to_id: who,
           priority_id: pri,
           status_id: lk.allStatuses.find((x) => x.system_key === "not_started")!.id,

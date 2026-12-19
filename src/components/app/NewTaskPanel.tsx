@@ -12,6 +12,7 @@ import { loadPrefs, rememberUse, useLookups, useSession } from "@/lib/session";
 import { uid } from "@/lib/store";
 import { todayPK } from "@/lib/dates";
 import { useQueryClient } from "@tanstack/react-query";
+import { defaultCompanyId } from "@/lib/types";
 import { Combobox, DateField, Field } from "./bits";
 import { FloatingWindow } from "./FloatingWindow";
 import type { NewTaskDefaults } from "./actions";
@@ -67,8 +68,8 @@ export function NewTaskPanel({
       title: "",
       details: "",
       category_id: cat ?? "",
-      company_id: lk.settings.default_company_id,
-      assigned_to_id: lk.settings.default_assignee_id,
+      company_id: defaultCompanyId(lk.companies),
+      assigned_to_id: member?.id ?? "",
       priority_id: lk.priorities.find((p) => p.rank === 2)?.id ?? lk.priorities[0]?.id ?? "",
       status_id: lk.statuses.find((s) => s.system_key === "not_started")?.id ?? "",
       due_date: "",

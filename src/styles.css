@@ -129,15 +129,15 @@
 
 @layer base {
   * {
-    border-color: var(--color-border);
+    border-color: var(--border);
   }
   html {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
   body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    background-color: var(--background);
+    color: var(--foreground);
     font-size: 14px;
     font-feature-settings:
       "tnum" 1,
@@ -145,7 +145,7 @@
     font-variant-numeric: tabular-nums;
   }
   :focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
   button,
@@ -160,8 +160,8 @@
 
 @layer components {
   .card-surface {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
+    background: var(--surface);
+    border: 1px solid var(--border);
     border-radius: 10px;
     box-shadow: var(--shadow-card);
   }
@@ -176,7 +176,7 @@
   }
   .meta {
     font-size: 12px;
-    color: var(--color-slate);
+    color: var(--slate);
   }
   .tnum {
     font-variant-numeric: tabular-nums;
@@ -360,4 +360,23 @@ html.dark [data-card-style="glass"].dash-grid {
   html[data-dock="top"] {
     --dock-t: 3.5rem;
   }
+}
+
+/* filter controls: a slightly bolder border, the same on every page */
+.filter-zone
+  :is(
+    button[role="combobox"],
+    button[data-field],
+    input:not([type="checkbox"]):not([type="radio"])
+  ) {
+  border-width: 1.5px;
+  border-color: color-mix(in srgb, var(--foreground) 34%, var(--card));
+}
+.filter-zone
+  :is(
+    button[role="combobox"],
+    button[data-field],
+    input:not([type="checkbox"]):not([type="radio"])
+  ):focus-visible {
+  border-color: var(--ring);
 }

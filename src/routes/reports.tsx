@@ -18,7 +18,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Combobox, DateField, EmptyState } from "@/components/app/bits";
+import { Combobox, DateField, EmptyState, FilterGrid } from "@/components/app/bits";
 import { PageBody, PageHeader } from "@/components/app/Page";
 import { chartPng, exportReportsPdf, exportReportsXlsx, type ReportTable } from "@/lib/export";
 import { fmtDate } from "@/lib/dates";
@@ -359,8 +359,8 @@ function Reports() {
         }
       />
       <PageBody>
-        <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center">
-          <div className="md:w-28">
+        <FilterGrid cols={6}>
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Date field"
               value={f.dateField ?? "raised"}
@@ -372,7 +372,7 @@ function Reports() {
               ]}
             />
           </div>
-          <div className="md:w-36">
+          <div className="min-w-0">
             <DateField
               ariaLabel="From date"
               placeholder="From"
@@ -380,7 +380,7 @@ function Reports() {
               onChange={(v) => set({ from: v ?? undefined })}
             />
           </div>
-          <div className="md:w-36">
+          <div className="min-w-0">
             <DateField
               ariaLabel="To date"
               placeholder="To"
@@ -388,7 +388,7 @@ function Reports() {
               onChange={(v) => set({ to: v ?? undefined })}
             />
           </div>
-          <div className="md:w-48">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Category"
               allowClear
@@ -398,7 +398,7 @@ function Reports() {
               options={lk.allCategories.map((c) => ({ value: c.id, label: c.name }))}
             />
           </div>
-          <div className="md:w-40">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Company"
               allowClear
@@ -408,7 +408,7 @@ function Reports() {
               options={lk.allCompanies.map((c) => ({ value: c.id, label: c.name }))}
             />
           </div>
-          <div className="md:w-40">
+          <div className="min-w-0">
             <Combobox
               ariaLabel="Assigned To"
               allowClear
@@ -418,7 +418,7 @@ function Reports() {
               options={lk.allMembers.map((c) => ({ value: c.id, label: c.full_name }))}
             />
           </div>
-        </div>
+        </FilterGrid>
         {!d ? (
           <Skeleton className="h-96 w-full rounded-[10px]" />
         ) : d.total === 0 && d.months.every((m) => !m.raised && !m.closed) ? (

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BACKGROUNDS,
   DARK_THEMES,
+  DEEP_THEMES,
   LIGHT_THEMES,
   THEMES,
   backgroundColor,
@@ -12,12 +13,14 @@ import {
 } from "./themes";
 
 describe("themes", () => {
-  it("has the default plus 15 light and 5 dark themes, all with unique ids and names", () => {
-    expect(LIGHT_THEMES).toHaveLength(16); // 15 new light + the default Nexus theme
+  it("has the default, 15 soft light, 6 deep-colour light and 5 dark themes, all with unique ids and names", () => {
+    expect(LIGHT_THEMES).toHaveLength(16); // 15 soft + the default Nexus theme
+    expect(DEEP_THEMES).toHaveLength(6);
     expect(DARK_THEMES).toHaveLength(5);
-    expect(THEMES).toHaveLength(21);
-    expect(new Set(THEMES.map((t) => t.id)).size).toBe(21);
-    expect(new Set(THEMES.map((t) => t.label)).size).toBe(21);
+    expect(THEMES).toHaveLength(27);
+    expect(new Set(THEMES.map((t) => t.id)).size).toBe(27);
+    expect(new Set(THEMES.map((t) => t.label)).size).toBe(27);
+    for (const t of DEEP_THEMES) expect(t.mode).toBe("light");
   });
 
   it("keeps src/themes.generated.css in step with the definitions (run `bun run themes`)", () => {
@@ -25,9 +28,10 @@ describe("themes", () => {
   });
 
   it("gives every theme a distinct look (no two share a background)", () => {
-    const light = new Set(LIGHT_THEMES.map((t) => palette(t).bg));
+    const lightAll = [...LIGHT_THEMES, ...DEEP_THEMES];
+    const light = new Set(lightAll.map((t) => palette(t).bg));
     const dark = new Set(DARK_THEMES.map((t) => palette(t).bg));
-    expect(light.size).toBe(LIGHT_THEMES.length);
+    expect(light.size).toBe(lightAll.length);
     expect(dark.size).toBe(DARK_THEMES.length);
   });
 
@@ -63,10 +67,14 @@ describe("themes", () => {
       expect(contrast(p.ring, p.bg), "focus ring").toBeGreaterThanOrEqual(3);
     });
     it("themes the navigation panel with readable text and a visible selected item", () => {
-      expect(contrast(p.navy, p.side), "text on panel").toBeGreaterThanOrEqual(7);
-      expect(contrast(p.slate, p.side), "secondary text on panel").toBeGreaterThanOrEqual(4.5);
-      expect(contrast(p.navy, p.sideAccent), "selected item").toBeGreaterThanOrEqual(4.5);
-      expect(contrast(p.slate, p.sideAccent), "secondary on selected").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.sideFg, p.side), "text on panel").toBeGreaterThanOrEqual(7);
+      expect(contrast(p.sideMuted, p.side), "secondary text on panel").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.sideFg, p.sideAccent), "selected item").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.sideMuted, p.sideAccent), "secondary on selected").toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(contrast(p.sideBtnFg, p.sideBtn), "panel button label").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.sideBtn, p.side), "panel button against panel").toBeGreaterThanOrEqual(3);
       expect(p.side).not.toBe(p.bg);
       expect(contrast(p.sideAccent, p.side), "selected item visible").toBeGreaterThan(1.12);
     });
@@ -84,5 +92,16 @@ describe("themes", () => {
       expect(p.bg).not.toBe(p.surface);
       expect(contrast(p.border, p.surface)).toBeGreaterThan(1.05);
     });
+  });
+});
+
+describe("deep-colour light themes", () => {
+  it("have a dark panel under a light page, and flip the panel's colour tokens", () => {
+    for (const t of DEEP_THEMES) {
+      const p = palette(t);
+      expect(contrast(p.navy, p.bg), `${t.id}: page text`).toBeGreaterThanOrEqual(7);
+      expect(contrast(p.side, "#ffffff"), `${t.id}: panel is dark`).toBeGreaterThanOrEqual(8);
+      expect(themeCss()).toContain(`html[data-theme="${t.id}"] .side-scope`);
+    }
   });
 });

@@ -1,6 +1,6 @@
 /** Product version and release notes. Bump APP_VERSION with each release; build facts are injected at build time. */
 export const APP_NAME = "Nexus";
-export const APP_VERSION = "1.5.0";
+export const APP_VERSION = "1.6.0";
 export const BUILD_TIME = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";
 export const BUILD_SHA = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
 export const BUILD_NUMBER = typeof __BUILD_NUMBER__ === "string" ? __BUILD_NUMBER__ : "0";
@@ -13,8 +13,17 @@ export interface Release {
 }
 export const RELEASES: Release[] = [
   {
-    version: "1.5.0",
+    version: "1.6.0",
     date: "2026-12-19",
+    notes: [
+      "Responsible To (a team member) replaces Responsibility Group; the dashboard ageing table follows it",
+      "Default company is set on the companies themselves; Default Assignee removed, every team member can be assigned",
+      "Appearance: live preview at the top, one section open at a time, six deep-colour light themes",
+      "Filter fields have a bolder border and line up evenly on every page and screen size",
+    ],
+  },
+  {
+    version: "1.5.0",
     notes: [
       "App Control roles (Super User, Admin, Member, Guest) separate from functional roles; Director added, Admin removed from functional roles",
       "Floating, movable New Task window; visible Edit button on task details",

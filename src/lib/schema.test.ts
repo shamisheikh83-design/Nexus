@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const sql = readFileSync("docs/database/schema.sql", "utf8")
@@ -50,13 +50,20 @@ describe("database schema", () => {
     expect(sql).toMatch(/my_tier\(\) <> 'guest'/);
   });
 
-  it("keeps the migration file free of UPDATE/DELETE without WHERE", () => {
-    const m = readFileSync("docs/database/migrations/2026-12-19-access-roles.sql", "utf8")
-      .split("\n")
-      .map((l) => l.replace(/--.*$/, ""))
-      .join("\n");
-    const statements = m.match(/\bupdate\s+(public\.)?\w+\s+set\b[^;]*;/gi) ?? [];
-    expect(statements.length).toBeGreaterThan(0);
-    expect(statements.filter((x) => !/\bwhere\b/i.test(x))).toEqual([]);
+  it("keeps every migration file free of UPDATE/DELETE without WHERE", () => {
+    const dir = "docs/database/migrations";
+    const files = readdirSync(dir).filter((f) => f.endsWith(".sql"));
+    expect(files.length).toBeGreaterThanOrEqual(3);
+    for (const f of files) {
+      const m = readFileSync(`${dir}/${f}`, "utf8")
+        .split("\n")
+        .map((l) => l.replace(/--.*$/, ""))
+        .join("\n");
+      const statements = m.match(/\bupdate\s+(public\.)?\w+(\s+\w+)?\s+set\b[^;]*;/gi) ?? [];
+      expect(
+        statements.filter((x) => !/\bwhere\b/i.test(x)),
+        f,
+      ).toEqual([]);
+    }
   });
 });

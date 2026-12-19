@@ -365,7 +365,7 @@ function Sidebar({
     return (
       <aside
         className={cn(
-          "fixed inset-x-0 z-30 hidden h-14 items-center gap-1 bg-sidebar px-3 text-sidebar-foreground md:flex",
+          "side-scope fixed inset-x-0 z-30 hidden h-14 items-center gap-1 bg-sidebar px-3 text-sidebar-foreground md:flex",
           dock === "top"
             ? "top-0 border-b border-sidebar-border"
             : "bottom-0 border-t border-sidebar-border",
@@ -401,7 +401,7 @@ function Sidebar({
             <PopoverContent
               align="start"
               side={dock === "top" ? "bottom" : "top"}
-              className="max-h-[70vh] w-64 overflow-y-auto bg-sidebar p-2"
+              className="side-scope max-h-[70vh] w-64 overflow-y-auto bg-sidebar p-2"
             >
               <CategoryLinks />
             </PopoverContent>
@@ -457,7 +457,7 @@ function Sidebar({
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 z-30 hidden flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-150 md:flex",
+        "side-scope fixed inset-y-0 z-30 hidden flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-150 md:flex",
         dock === "right"
           ? "right-0 border-l border-sidebar-border"
           : "left-0 border-r border-sidebar-border",
@@ -640,7 +640,7 @@ function MobileBar() {
     <>
       <nav
         aria-label="Mobile"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center side-scope border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {tab("/", LayoutDashboard, "Dashboard", true)}
         {tab("/tasks", ListChecks, "Tasks")}

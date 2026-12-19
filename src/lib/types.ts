@@ -105,6 +105,8 @@ export interface Company {
   id: string;
   name: string;
   short_code: string;
+  /** exactly one company is the default for new tasks and imports */
+  is_default: boolean;
   is_active: boolean;
   sort_order: number;
 }
@@ -224,8 +226,6 @@ export interface AuditEntry {
   occurred_at: string;
 }
 export interface Settings {
-  default_company_id: string;
-  default_assignee_id: string;
   task_code_prefix: string;
   next_task_number: number;
   due_soon_days: number;
@@ -324,3 +324,8 @@ export const canCreateTasks = (s: Scope | null | undefined) =>
 /** Sees every task (not just their own). */
 export const seesAllTasks = canCreateTasks;
 export const isAdminTier = (s: Scope | null | undefined) => !!s && s.role === "admin";
+
+/** The company new tasks start with: the one marked default, else the first active one. */
+export const defaultCompanyId = (companies: Pick<Company, "id" | "is_default" | "is_active">[]) =>
+  (companies.find((c) => c.is_default && c.is_active) ?? companies.find((c) => c.is_active))?.id ??
+  "";

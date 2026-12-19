@@ -1,9 +1,43 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { ChevronDown } from "@/lib/icons";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 
 const KEY = "nx.sections.";
+
+interface GroupCtx {
+  open: string | null;
+  setOpen: (id: string | null) => void;
+}
+const Group = createContext<GroupCtx | null>(null);
+/**
+ * Sections inside a group behave like an accordion: opening one closes the others.
+ * The open one is remembered on this device under `storageKey`.
+ */
+export function SectionGroup({
+  storageKey,
+  defaultOpen,
+  children,
+}: {
+  storageKey: string;
+  defaultOpen: string;
+  children: ReactNode;
+}) {
+  const [open, setOpenState] = useState<string | null>(defaultOpen);
+  useEffect(() => {
+    const v = window.localStorage.getItem(KEY + storageKey);
+    if (v !== null) setOpenState(v === "" ? null : v);
+  }, [storageKey]);
+  const setOpen = (id: string | null) => {
+    setOpenState(id);
+    try {
+      window.localStorage.setItem(KEY + storageKey, id ?? "");
+    } catch {
+      /* private mode */
+    }
+  };
+  return <Group.Provider value={{ open, setOpen }}>{children}</Group.Provider>;
+}
 /** A card whose body folds away. The open/closed state is remembered on this device. */
 export function CollapsibleSection({
   id,
@@ -23,13 +57,17 @@ export function CollapsibleSection({
   children: ReactNode;
   className?: string;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const group = useContext(Group);
+  const [own, setOwn] = useState(defaultOpen);
   useEffect(() => {
+    if (group) return;
     const v = window.localStorage.getItem(KEY + id);
-    if (v === "1" || v === "0") setOpen(v === "1");
-  }, [id]);
+    if (v === "1" || v === "0") setOwn(v === "1");
+  }, [id, group]);
+  const open = group ? group.open === id : own;
   const change = (o: boolean) => {
-    setOpen(o);
+    if (group) return group.setOpen(o ? id : null);
+    setOwn(o);
     try {
       window.localStorage.setItem(KEY + id, o ? "1" : "0");
     } catch {

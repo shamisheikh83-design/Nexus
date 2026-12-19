@@ -11,7 +11,15 @@ import {
   uid,
   type DB,
 } from "./store";
-import type { ImportSummary, Scope, Source, SystemKey, Task, TaskUpdate } from "./types";
+import {
+  defaultCompanyId,
+  type ImportSummary,
+  type Scope,
+  type Source,
+  type SystemKey,
+  type Task,
+  type TaskUpdate,
+} from "./types";
 
 /* ---- Field catalogue ------------------------------------------------ */
 export type TaskFieldKey =
@@ -314,6 +322,8 @@ export interface PlanInput {
   map: Record<TaskFieldKey, string>;
   hmap: Record<HistoryFieldKey, string>;
   values: Record<LookupKind, Record<string, string>>;
+  /** the person importing: rows with no assignee go to them */
+  me?: string;
 }
 const PLACEHOLDER = "(not provided in import)";
 
@@ -343,8 +353,8 @@ export function buildPlan(inp: PlanInput, d: DB = getDB()): ImportPlan {
     newLookups: { category: [], company: [], assignee: [], priority: [], status: [] },
   };
   const defaults = {
-    company: d.settings.default_company_id,
-    assignee: d.settings.default_assignee_id,
+    company: defaultCompanyId(d.companies),
+    assignee: inp.me ?? d.members.find((m) => m.is_active)?.id ?? "",
     category: d.categories.find((c) => c.is_active)?.id ?? "",
     priority: d.priorities.find((p) => p.rank === 2)?.id ?? d.priorities[0]?.id ?? "",
     status: d.statuses.find((s) => s.system_key === "not_started")?.id ?? "",
@@ -530,9 +540,9 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
       const kind = ref.slice(8);
       switch (kind) {
         case "company":
-          return d.settings.default_company_id;
+          return defaultCompanyId(d.companies);
         case "assignee":
-          return d.settings.default_assignee_id;
+          return scope.memberId;
         case "category":
           return d.categories.find((c) => c.is_active)!.id;
         case "priority":
@@ -562,6 +572,7 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
           id,
           name,
           short_code: name.slice(0, 3).toUpperCase(),
+          is_default: false,
           is_active: true,
           sort_order: d.companies.length + 1,
         });

@@ -68,6 +68,7 @@ export function seed(): DB {
     id: uid(),
     name: "Default Company",
     short_code: "DEF",
+    is_default: true,
     is_active: true,
     sort_order: 1,
   };
@@ -138,8 +139,6 @@ export function seed(): DB {
     audit: [],
     batches: [],
     settings: {
-      default_company_id: co.id,
-      default_assignee_id: members[0].id,
       task_code_prefix: "T-",
       next_task_number: 1,
       due_soon_days: 7,
@@ -947,6 +946,21 @@ export function saveLookup<T extends { id: string }>(
     (x) => x.id !== row.id && nameOf(x) === String(label).trim().toLowerCase(),
   );
   if (dupe) throw new RuleError(`"${String(label).trim()}" already exists.`);
+  if (table === "companies") {
+    const cos = list as unknown as Company[];
+    const before = row.id ? cos.find((c) => c.id === row.id) : undefined;
+    const next = { ...before, ...(row as Partial<Company>) } as Company;
+    const others = cos.filter((c) => c.id !== row.id);
+    // exactly one default: the first company is the default; turning it on elsewhere moves it
+    if (before?.is_default && (row as Partial<Company>).is_default === false)
+      throw new RuleError("Choose another company as the default instead.");
+    if (!others.some((c) => c.is_default && c.is_active) && next.is_active !== false)
+      next.is_default = true;
+    if (next.is_default && next.is_active === false)
+      throw new RuleError("Make another company the default before deactivating this one.");
+    if (next.is_default) for (const c of others) c.is_default = false;
+    (row as Partial<Company>).is_default = !!next.is_default;
+  }
   if (table === "members") {
     const cand = row.id
       ? list.map((x) =>
@@ -1016,6 +1030,8 @@ export function deleteLookup(
   const list = d[table] as unknown as { id: string; system_key?: string | null; name: string }[];
   const row = list.find((x) => x.id === id);
   need(!!row, "Not found.");
+  if (table === "companies" && (row as unknown as Company).is_default)
+    throw new RuleError("Make another company the default before deleting this one.");
   if (table === "statuses" && row!.system_key)
     throw new RuleError("System statuses can't be deleted.");
   const n = d.tasks.filter(

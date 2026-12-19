@@ -79,3 +79,7 @@ Two separate settings on each team member:
 ## Responsible To (2026-12-19)
 
 The fixed Responsibility Group (Ehtisham / Sir Munir / Others) is gone. Each team member now has an optional `responsible_to_id` (another team member). The dashboard's ageing table has one row per person others are responsible to, plus "Not set"; the "Assigned to Ehtisham / Sir Munir / Others" cards became one "My Open Tasks" card. `migrations/2026-12-19-responsible-to.sql` copies the old groups across (people in the Ehtisham or Sir Munir group became responsible to EHT or SM), rebuilds `tasks_v` and replaces `dashboard_data`.
+
+## Default company (2026-12-19)
+
+`companies.is_default` marks the one company new tasks and imports start with (kept to exactly one by the `guard_companies` trigger: switching it on elsewhere moves it; the default can't be unset, deactivated or deleted). `app_settings.default_company_id` and `default_assignee_id` are gone: there is no default assignee, and every active team member can be chosen in Assigned To. `migrations/2026-12-19-default-company.sql` carries the old setting across.

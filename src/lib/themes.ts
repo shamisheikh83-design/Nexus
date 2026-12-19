@@ -15,6 +15,8 @@ export interface ThemeDef {
   h: number;
   /** softness / saturation 0-100 */
   s: number;
+  /** light page with a deep-coloured navigation panel and bolder accents */
+  deep?: boolean;
 }
 
 export const DEFAULT_LIGHT = "nexus";
@@ -38,6 +40,13 @@ export const THEMES: ThemeDef[] = [
   { id: "steel", label: "Steel Blue", mode: "light", h: 214, s: 24 },
   { id: "lilac", label: "Lilac Grey", mode: "light", h: 290, s: 22 },
   { id: "olive", label: "Olive Grove", mode: "light", h: 76, s: 32 },
+  // 6 deep-colour light themes: a light page, a dark-coloured panel, bolder accents
+  { id: "ink", label: "Ink Navy", mode: "light", h: 222, s: 46, deep: true },
+  { id: "pine", label: "Pine Forest", mode: "light", h: 152, s: 38, deep: true },
+  { id: "claret", label: "Claret Wine", mode: "light", h: 345, s: 44, deep: true },
+  { id: "lagoon", label: "Lagoon Teal", mode: "light", h: 194, s: 50, deep: true },
+  { id: "amethyst", label: "Amethyst", mode: "light", h: 275, s: 36, deep: true },
+  { id: "cocoa", label: "Cocoa Brown", mode: "light", h: 24, s: 34, deep: true },
   // 5 dark
   { id: "midnight", label: "Midnight Slate", mode: "dark", h: 222, s: 38 },
   { id: "deepteal", label: "Deep Teal", mode: "dark", h: 180, s: 44 },
@@ -45,7 +54,8 @@ export const THEMES: ThemeDef[] = [
   { id: "forest", label: "Forest Dusk", mode: "dark", h: 146, s: 32 },
   { id: "espresso", label: "Espresso", mode: "dark", h: 24, s: 28 },
 ];
-export const LIGHT_THEMES = THEMES.filter((t) => t.mode === "light");
+export const LIGHT_THEMES = THEMES.filter((t) => t.mode === "light" && !t.deep);
+export const DEEP_THEMES = THEMES.filter((t) => t.deep);
 export const DARK_THEMES = THEMES.filter((t) => t.mode === "dark");
 export const themeById = (id: string | undefined) => THEMES.find((t) => t.id === id);
 
@@ -89,6 +99,11 @@ export interface Palette {
   /** navigation panel background and its selected-item fill */
   side: string;
   sideAccent: string;
+  /** text on the panel, its quieter text, and the panel's own button */
+  sideFg: string;
+  sideMuted: string;
+  sideBtn: string;
+  sideBtnFg: string;
 }
 /** Step a colour's lightness (down for light themes, up for dark) until it reads against every background. */
 function readable(
@@ -122,6 +137,10 @@ const NEXUS: Palette = {
   ring: "#4388d6",
   side: "#eaf0f7",
   sideAccent: "#d6e3f3",
+  sideFg: "#17243a",
+  sideMuted: "#344b68",
+  sideBtn: "#17243a",
+  sideBtnFg: "#ffffff",
 };
 
 export function palette(t: ThemeDef): Palette {
@@ -132,26 +151,38 @@ export function palette(t: ThemeDef): Palette {
     const surface = hsl(h, s * 0.35, 99);
     const lightGrey = hsl(h, s * 0.45 + 6, 90);
     const softBlue = hsl(h, s * 0.65 + 10, 85);
-    const side = hsl(h, s * 0.5 + 10, 90);
-    const sideAccent = hsl(h, s * 0.7 + 14, 81);
+    const deep = !!t.deep;
+    // the navigation panel: soft tint, or (deep themes) a dark colour with light text
+    const side = deep ? hsl(h, s * 0.55 + 14, 20) : hsl(h, s * 0.5 + 10, 90);
+    const sideAccent = deep ? hsl(h, s * 0.55 + 12, 31) : hsl(h, s * 0.7 + 14, 81);
+    const primary = readable(h, s * 0.85 + 12, deep ? 30 : 34, -1, [bg, "#ffffff"], 4.6);
+    const navy = hsl(h, Math.min(s, 40) * 0.9 + 6, 14);
+    const slate = readable(
+      h,
+      s * 0.5 + 6,
+      31,
+      -1,
+      deep
+        ? [bg, surface, lightGrey, softBlue]
+        : [bg, surface, lightGrey, softBlue, side, sideAccent],
+      4.6,
+    );
+    const sideFg = deep ? hsl(h, 30, 96) : navy;
     return {
       side,
       sideAccent,
+      sideFg,
+      sideMuted: deep ? readable(h, 24, 76, 1, [side, sideAccent], 4.6) : slate,
+      sideBtn: deep ? sideFg : primary,
+      sideBtnFg: deep ? side : "#ffffff",
       bg,
       surface,
       lightGrey,
       softBlue,
       border: hsl(h, s * 0.4 + 6, 85),
-      navy: hsl(h, Math.min(s, 40) * 0.9 + 6, 14),
-      slate: readable(
-        h,
-        s * 0.5 + 6,
-        31,
-        -1,
-        [bg, surface, lightGrey, softBlue, side, sideAccent],
-        4.6,
-      ),
-      primary: readable(h, s * 0.85 + 12, 34, -1, [bg, "#ffffff"], 4.6),
+      navy,
+      slate,
+      primary,
       primaryFg: "#ffffff",
       ring: readable(h, s + 15, 46, -1, [bg, surface], 3.2),
     };
@@ -163,24 +194,31 @@ export function palette(t: ThemeDef): Palette {
   const side = hsl(h, s * 0.4 + 6, 8);
   const sideAccent = hsl(h, s * 0.5 + 8, 22);
   const primaryFg = hsl(h, 40, 9);
+  const navy = hsl(h, s * 0.3 + 6, 94);
+  const slate = readable(
+    h,
+    s * 0.25 + 6,
+    74,
+    1,
+    [bg, surface, lightGrey, softBlue, side, sideAccent],
+    4.6,
+  );
+  const primary = readable(h, s * 0.8 + 14, 66, 1, [bg, primaryFg], 4.6);
   return {
     side,
     sideAccent,
+    sideFg: navy,
+    sideMuted: slate,
+    sideBtn: primary,
+    sideBtnFg: primaryFg,
     bg,
     surface,
     lightGrey,
     softBlue,
     border: hsl(h, s * 0.3 + 6, 27),
-    navy: hsl(h, s * 0.3 + 6, 94),
-    slate: readable(
-      h,
-      s * 0.25 + 6,
-      74,
-      1,
-      [bg, surface, lightGrey, softBlue, side, sideAccent],
-      4.6,
-    ),
-    primary: readable(h, s * 0.8 + 14, 66, 1, [bg, primaryFg], 4.6),
+    navy,
+    slate,
+    primary,
     primaryFg,
     ring: readable(h, s + 15, 62, 1, [bg, surface], 3.2),
   };
@@ -209,9 +247,9 @@ export function themeVars(t: ThemeDef): Record<string, string> {
     "--input": p.border,
     "--ring": p.ring,
     "--sidebar": p.side,
-    "--sidebar-foreground": p.navy,
-    "--sidebar-primary": p.primary,
-    "--sidebar-primary-foreground": p.primaryFg,
+    "--sidebar-foreground": p.sideFg,
+    "--sidebar-primary": p.sideBtn,
+    "--sidebar-primary-foreground": p.sideBtnFg,
     "--side-line": p.border,
     "--sidebar-accent": p.sideAccent,
     "--sidebar-accent-foreground": p.navy,
@@ -255,12 +293,45 @@ export const backgroundVars = (id: string, mode: ThemeMode): Record<string, stri
   return b ? { "--background": backgroundColor(b, mode) } : {};
 };
 
+/** Deep themes: inside the navigation panel the usual colour tokens flip to the panel's light-on-dark set. */
+function sideScopeCss(t: ThemeDef): string {
+  const p = palette(t);
+  const v: Record<string, string> = {
+    "color-scheme": "dark",
+    "--foreground": p.sideFg,
+    "--navy": p.sideFg,
+    "--card-foreground": p.sideFg,
+    "--popover": p.side,
+    "--popover-foreground": p.sideFg,
+    "--slate": p.sideMuted,
+    "--muted-foreground": p.sideMuted,
+    "--background": p.side,
+    "--card": p.side,
+    "--surface": p.side,
+    "--light-grey": p.sideAccent,
+    "--soft-blue": p.sideAccent,
+    "--secondary": p.sideAccent,
+    "--accent": p.sideAccent,
+    "--accent-foreground": p.sideFg,
+    "--border": p.sideAccent,
+    "--input": p.sideAccent,
+    "--primary": p.sideBtn,
+    "--primary-foreground": p.sideBtnFg,
+  };
+  const body = Object.entries(v)
+    .map(([k, x]) => `  ${k}: ${x};`)
+    .join("\n");
+  return `html[data-theme="${t.id}"] .side-scope {\n${body}\n}`;
+}
+
 export function themeCss(): string {
   const blocks = THEMES.filter((t) => t.id !== DEFAULT_LIGHT).map((t) => {
     const body = Object.entries(themeVars(t))
       .map(([k, v]) => `  ${k}: ${v};`)
       .join("\n");
-    return `html[data-theme="${t.id}"] {\n${body}\n}`;
+    let css = `html[data-theme="${t.id}"] {\n${body}\n}`;
+    if (t.deep) css += `\n\n${sideScopeCss(t)}`;
+    return css;
   });
   const bgs = BACKGROUNDS.flatMap((b) => [
     `html[data-bg="${b.id}"] {\n  --background: ${backgroundColor(b, "light")};\n}`,

@@ -174,6 +174,7 @@ export function ImportWizard() {
               map,
               hmap: hs ? hmap : ({ task_code: "", update_date: "", note: "" } as never),
               values,
+              me: scope?.memberId,
             },
             ctxDb,
           )

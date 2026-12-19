@@ -80,6 +80,7 @@ const CONFIG: Record<
     fields: [
       { key: "name", label: "Name", type: "text", required: true },
       { key: "short_code", label: "Short code", type: "text" },
+      { key: "is_default", label: "Default company", type: "switch" },
       { key: "is_active", label: "Active", type: "switch" },
     ],
   },
@@ -165,7 +166,12 @@ function LookupTab({ table }: { table: Table }) {
     const d: Record<string, unknown> = { is_active: true };
     if (table === "categories")
       Object.assign(d, { icon: "Briefcase", color: COLORS[0], sort_order: rows.length + 1 });
-    if (table === "companies") Object.assign(d, { sort_order: rows.length + 1, short_code: "" });
+    if (table === "companies")
+      Object.assign(d, {
+        sort_order: rows.length + 1,
+        short_code: "",
+        is_default: rows.length === 0,
+      });
     if (table === "priorities") Object.assign(d, { color: COLORS[4], rank: rows.length + 1 });
     if (table === "statuses")
       Object.assign(d, { color: COLORS[4], is_closed: false, sort_order: rows.length + 1 });
@@ -242,7 +248,16 @@ function LookupTab({ table }: { table: Table }) {
                       · {r.user_id ? "can sign in" : "no login"}
                     </>
                   )}
-                  {table === "companies" && (r.short_code as string)}
+                  {table === "companies" && (
+                    <>
+                      {r.short_code as string}
+                      {r.is_default ? (
+                        <span className="rounded bg-soft-blue px-1.5 py-0.5 text-[11px] font-medium text-navy">
+                          Default
+                        </span>
+                      ) : null}
+                    </>
+                  )}
                   {table === "priorities" && <>Rank {r.rank as number}</>}
                   {table === "statuses" && (
                     <>
@@ -336,7 +351,11 @@ function LookupTab({ table }: { table: Table }) {
                 .filter((f) => !(f.key === "login" && mode === "supabase"))
                 .map((f) => {
                   const val = edit?.[f.key];
-                  const locked = f.createOnly && !isNew;
+                  const wasDefault =
+                    f.key === "is_default" &&
+                    !isNew &&
+                    !!lk.allCompanies.find((c) => c.id === edit?.id)?.is_default;
+                  const locked = (f.createOnly && !isNew) || wasDefault;
                   if (f.type === "switch")
                     return (
                       <label
@@ -344,7 +363,13 @@ function LookupTab({ table }: { table: Table }) {
                         className="flex min-h-11 items-center justify-between gap-3 text-[13px] font-medium text-slate"
                       >
                         {f.label}
-                        {locked && <span className="meta">locked</span>}
+                        {wasDefault ? (
+                          <span className="meta">
+                            Pick another company as the default to change this
+                          </span>
+                        ) : (
+                          locked && <span className="meta">locked</span>
+                        )}
                         <Switch
                           disabled={locked}
                           checked={!!val}
@@ -447,7 +472,7 @@ function LookupTab({ table }: { table: Table }) {
   );
 }
 
-function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
+function SettingsForm({ kind }: { kind: "taskid" | "dashboard" }) {
   const lk = useLookups();
   const { scope, backend } = useSession();
   const qc = useQueryClient();
@@ -463,15 +488,13 @@ function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
     try {
       await backend.saveSettings(
         scope!,
-        kind === "defaults"
-          ? { default_company_id: f.default_company_id, default_assignee_id: f.default_assignee_id }
-          : kind === "taskid"
-            ? { task_code_prefix: f.task_code_prefix, next_task_number: Number(f.next_task_number) }
-            : {
-                due_soon_days: Number(f.due_soon_days),
-                stale_update_days: Number(f.stale_update_days),
-                long_pending_days: Number(f.long_pending_days),
-              },
+        kind === "taskid"
+          ? { task_code_prefix: f.task_code_prefix, next_task_number: Number(f.next_task_number) }
+          : {
+              due_soon_days: Number(f.due_soon_days),
+              stale_update_days: Number(f.stale_update_days),
+              long_pending_days: Number(f.long_pending_days),
+            },
       );
       invalidateData(qc);
       toast.success("Settings saved");
@@ -497,30 +520,6 @@ function SettingsForm({ kind }: { kind: "defaults" | "taskid" | "dashboard" }) {
       }}
       className="card-surface max-w-xl space-y-4 p-5"
     >
-      {kind === "defaults" && (
-        <>
-          <Field label="Default company">
-            <Combobox
-              ariaLabel="Default company"
-              value={f.default_company_id}
-              onChange={(v) => setF((x) => ({ ...x, default_company_id: v }))}
-              options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
-            />
-          </Field>
-          <Field label="Default assignee">
-            <Combobox
-              ariaLabel="Default assignee"
-              value={f.default_assignee_id}
-              onChange={(v) => setF((x) => ({ ...x, default_assignee_id: v }))}
-              options={lk.members.map((m) => ({
-                value: m.id,
-                label: m.full_name,
-                hint: m.short_code,
-              }))}
-            />
-          </Field>
-        </>
-      )}
       {kind === "taskid" && (
         <>
           <Field label="Prefix" htmlFor="s-prefix">
@@ -643,12 +642,6 @@ const SETUP: { id: string; title: string; hint: string; render: () => React.Reac
     title: "Statuses",
     hint: "Task statuses and whether they close a task",
     render: () => <LookupTab table="statuses" />,
-  },
-  {
-    id: "defaults",
-    title: "Defaults",
-    hint: "Default company and assignee for new tasks",
-    render: () => <SettingsForm kind="defaults" />,
   },
   {
     id: "taskid",
