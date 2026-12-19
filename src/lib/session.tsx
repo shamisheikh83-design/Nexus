@@ -12,7 +12,7 @@ import {
 import type { Backend, BackendMode, Lookups } from "./backend";
 import { localBackend } from "./backend-local";
 import { byId, getDB, getVersion, subscribe } from "./store";
-import { roleTier, type Member, type Scope, type Settings } from "./types";
+import { effectiveTier, type Member, type Scope, type Settings } from "./types";
 
 const SESSION_KEY = "ops.session";
 const PREF_KEY = "ops.prefs.";
@@ -188,7 +188,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const admins = await sb
         .from("team_members")
         .select("id", { count: "exact", head: true })
-        .eq("role", "admin")
+        .eq("access", "super_user")
         .not("user_id", "is", null);
       setCanClaimAdmin((admins.count ?? 1) === 0);
     } else setCanClaimAdmin(false);
@@ -202,7 +202,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [mode, memberId, v]);
   const member = mode === "supabase" ? sbMember : localMember;
   const scope = useMemo<Scope | null>(
-    () => (member ? { role: roleTier(member.role), memberId: member.id } : null),
+    () =>
+      member
+        ? {
+            role: effectiveTier(member.access, member.role),
+            access: member.access ?? "member",
+            memberId: member.id,
+          }
+        : null,
     [member],
   );
 

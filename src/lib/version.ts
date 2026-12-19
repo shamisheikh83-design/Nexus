@@ -1,0 +1,52 @@
+/** Product version and release notes. Bump APP_VERSION with each release; build facts are injected at build time. */
+export const APP_NAME = "Nexus";
+export const APP_VERSION = "1.5.0";
+export const BUILD_TIME = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";
+export const BUILD_SHA = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
+export const BUILD_NUMBER = typeof __BUILD_NUMBER__ === "string" ? __BUILD_NUMBER__ : "0";
+
+export interface Release {
+  version: string;
+  /** only where known */
+  date?: string;
+  notes: string[];
+}
+export const RELEASES: Release[] = [
+  {
+    version: "1.5.0",
+    date: "2026-12-19",
+    notes: [
+      "App Control roles (Super User, Admin, Member, Guest) separate from functional roles; Director added, Admin removed from functional roles",
+      "Floating, movable New Task window; visible Edit button on task details",
+      "Navigation panel can dock left, right, top or bottom, and follows the theme",
+      "Icon packs (Windows 11, macOS, Glass, Linux, Fedora, CentOS, Classic) and background colour palettes",
+      "Settings reorganised: Setup tab, Access Control, Version & Build; collapsible Appearance sections",
+      "Bulk delete and move to category in All Tasks",
+    ],
+  },
+  {
+    version: "1.4.0",
+    notes: [
+      "21 themes with dark mode switch; Customize moved into Settings",
+      "Executive, Assistant Manager and Intern roles; task save error fixed",
+    ],
+  },
+  {
+    version: "1.3.0",
+    notes: ["Movable, resizable dashboard cards with ten card styles"],
+  },
+  {
+    version: "1.2.0",
+    notes: [
+      "Installable app (PWA), Nexus branding and app icon",
+      "Connected to the Supabase database",
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-12-13",
+    notes: [
+      "Dashboard, tasks, categories, My Tasks, activity history, calendar, reports and Excel import",
+    ],
+  },
+];

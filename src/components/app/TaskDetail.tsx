@@ -10,7 +10,7 @@ import {
   Trash2,
   XCircle,
   ArrowRightLeft,
-} from "lucide-react";
+} from "@/lib/icons";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -53,7 +53,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { fmtDate, fmtDateTime } from "@/lib/dates";
 import { invalidateData, useTask, useTimeline } from "@/lib/hooks";
 import { useLookups, useSession } from "@/lib/session";
-import type { TaskView } from "@/lib/types";
+import { canCreateTasks, type TaskView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
 import { Combobox, DateField, Field, FlagBadge, PriorityBadge, StatusPill } from "./bits";
@@ -67,9 +67,11 @@ function InlineText({
   label,
   placeholder,
   className,
+  readOnly,
 }: {
   value: string;
   onSave: (v: string) => void;
+  readOnly?: boolean;
   multiline?: boolean;
   label: string;
   placeholder?: string;
@@ -87,6 +89,12 @@ function InlineText({
     if (save && v.trim() !== value.trim()) onSave(v.trim());
     else setV(value);
   };
+  if (readOnly)
+    return (
+      <p className={cn("whitespace-pre-wrap py-1", !value && "text-muted-foreground", className)}>
+        {value || "—"}
+      </p>
+    );
   if (!edit)
     return (
       <button
@@ -103,7 +111,7 @@ function InlineText({
         >
           {value || placeholder || "Add…"}
         </span>
-        <Pencil className="mt-1 size-3.5 shrink-0 text-muted-foreground opacity-0 group-hover/edit:opacity-100 max-md:opacity-60" />
+        <Pencil className="mt-1 size-3.5 shrink-0 text-muted-foreground opacity-50 group-hover/edit:opacity-100" />
       </button>
     );
   const common = {
@@ -196,7 +204,7 @@ function EditDialog({
       toast.error(e instanceof Error ? e.message : "Could not save.");
     }
   };
-  const canReassign = scope?.role !== "user";
+  const canReassign = canCreateTasks(scope);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
@@ -334,6 +342,7 @@ function Body({ task }: { task: TaskView }) {
     }
   };
   const isAdmin = scope?.role === "admin";
+  const readOnly = scope?.role === "guest";
   const closed = task.state === "Closed";
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -347,70 +356,85 @@ function Body({ task }: { task: TaskView }) {
               </span>
             )}
           </span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          {!readOnly && (
+            <div className="flex items-center gap-1">
               <Button
-                variant="ghost"
-                size="icon"
-                aria-label="More actions"
-                className="size-8 max-md:size-11"
+                variant="outline"
+                size="sm"
+                onClick={() => setEdit(true)}
+                aria-label="Edit task"
+                className="max-md:min-h-11"
               >
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setEdit(true)}>
                 <Pencil />
-                Edit Task
-              </DropdownMenuItem>
-              {!closed && (
-                <DropdownMenuItem
-                  onSelect={() =>
-                    void act.setStatus(
-                      task,
-                      lk.allStatuses.find((x) => x.system_key === "shifted_mjt")!.id,
-                    )
-                  }
-                >
-                  <ArrowRightLeft />
-                  Transfer to MJT
-                </DropdownMenuItem>
-              )}
-              {!closed && (
-                <DropdownMenuItem
-                  onSelect={() =>
-                    void act.setStatus(
-                      task,
-                      lk.allStatuses.find((x) => x.system_key === "cancelled")!.id,
-                    )
-                  }
-                >
-                  <XCircle />
-                  Cancel Task
-                </DropdownMenuItem>
-              )}
-              {closed && (
-                <DropdownMenuItem onSelect={() => act.reopen(task)}>
-                  <RotateCcw />
-                  Reopen
-                </DropdownMenuItem>
-              )}
-              {isAdmin && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-st-red focus:text-st-red"
-                    onSelect={() => setDel(true)}
+                Edit
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="More actions"
+                    className="size-8 max-md:size-11"
                   >
-                    <Trash2 />
-                    Delete
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setEdit(true)}>
+                    <Pencil />
+                    Edit Task
                   </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  {!closed && (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        void act.setStatus(
+                          task,
+                          lk.allStatuses.find((x) => x.system_key === "shifted_mjt")!.id,
+                        )
+                      }
+                    >
+                      <ArrowRightLeft />
+                      Transfer to MJT
+                    </DropdownMenuItem>
+                  )}
+                  {!closed && (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        void act.setStatus(
+                          task,
+                          lk.allStatuses.find((x) => x.system_key === "cancelled")!.id,
+                        )
+                      }
+                    >
+                      <XCircle />
+                      Cancel Task
+                    </DropdownMenuItem>
+                  )}
+                  {closed && (
+                    <DropdownMenuItem onSelect={() => act.reopen(task)}>
+                      <RotateCcw />
+                      Reopen
+                    </DropdownMenuItem>
+                  )}
+                  {isAdmin && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-st-red focus:text-st-red"
+                        onSelect={() => setDel(true)}
+                      >
+                        <Trash2 />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          )}
         </div>
         <InlineText
+          readOnly={readOnly}
           label="title"
           value={task.title}
           onSave={(v) =>
@@ -419,11 +443,20 @@ function Body({ task }: { task: TaskView }) {
           className="text-[17px] font-semibold leading-snug"
         />
         <div className="flex flex-wrap items-center gap-2">
-          <StatusMenu task={task} />
-          <PriorityMenu task={task} />
+          {readOnly ? (
+            <>
+              <StatusPill name={task.status_name} color={task.status_color} />
+              <PriorityBadge name={task.priority_name} color={task.priority_color} />
+            </>
+          ) : (
+            <>
+              <StatusMenu task={task} />
+              <PriorityMenu task={task} />
+            </>
+          )}
           <FlagBadge flag={task.flag} />
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className={cn("flex flex-wrap gap-2", readOnly && "hidden")}>
           <Button size="sm" onClick={() => act.openProgress(task)} className="max-md:min-h-11">
             <MessageSquarePlus />
             Update Progress
@@ -482,7 +515,7 @@ function Body({ task }: { task: TaskView }) {
             <Fact label="Category">{task.category_name}</Fact>
             <Fact label="Company">{task.company_name}</Fact>
             <Fact label="Assigned to">
-              {scope?.role === "user" ? (
+              {!canCreateTasks(scope) ? (
                 task.assignee_name
               ) : (
                 <Combobox
@@ -500,24 +533,28 @@ function Body({ task }: { task: TaskView }) {
             </Fact>
             <Fact label="Raised">{fmtDate(task.raised_date)}</Fact>
             <Fact label="Due date">
-              <DateField
-                value={task.due_date}
-                chips
-                onChange={(v) => act.setDue(task, v)}
-                placeholder="Set due date"
-              >
-                <button
-                  type="button"
-                  aria-label="Change due date"
-                  className="-ml-1.5 rounded-md px-1.5 py-0.5 hover:bg-light-grey max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              {readOnly ? (
+                fmtDate(task.due_date)
+              ) : (
+                <DateField
+                  value={task.due_date}
+                  chips
+                  onChange={(v) => act.setDue(task, v)}
+                  placeholder="Set due date"
                 >
-                  {task.due_date ? (
-                    fmtDate(task.due_date)
-                  ) : (
-                    <span className="text-muted-foreground">Set date</span>
-                  )}
-                </button>
-              </DateField>
+                  <button
+                    type="button"
+                    aria-label="Change due date"
+                    className="-ml-1.5 rounded-md px-1.5 py-0.5 hover:bg-light-grey max-md:inline-flex max-md:min-h-11 max-md:items-center"
+                  >
+                    {task.due_date ? (
+                      fmtDate(task.due_date)
+                    ) : (
+                      <span className="text-muted-foreground">Set date</span>
+                    )}
+                  </button>
+                </DateField>
+              )}
             </Fact>
             <Fact label="Closed on">{fmtDate(task.closed_on)}</Fact>
             <Fact label="Days open">{task.days_open}</Fact>
@@ -530,6 +567,7 @@ function Body({ task }: { task: TaskView }) {
           <div>
             <p className="meta mb-1 font-medium uppercase tracking-wide">Details / Action</p>
             <InlineText
+              readOnly={readOnly}
               label="details"
               multiline
               value={task.details}
@@ -542,6 +580,7 @@ function Body({ task }: { task: TaskView }) {
           <div>
             <p className="meta mb-1 font-medium uppercase tracking-wide">Next step</p>
             <InlineText
+              readOnly={readOnly}
               label="next step"
               multiline
               value={task.next_step ?? ""}
@@ -556,6 +595,7 @@ function Body({ task }: { task: TaskView }) {
         </TabsContent>
       </Tabs>
       <form
+        hidden={readOnly}
         className="flex items-center gap-2 border-t bg-card px-5 py-3"
         onSubmit={async (e) => {
           e.preventDefault();

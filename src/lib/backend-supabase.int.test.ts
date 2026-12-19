@@ -1,3 +1,4 @@
+import type { Scope } from "./types";
 /**
  * Integration test for the Supabase backend. It needs a real database, so it only runs when
  * PGRST_URL points at PostgREST (or Supabase) serving docs/database/schema.sql, and PGRST_JWT_SECRET
@@ -52,8 +53,8 @@ const d = URL_ && SECRET ? describe : describe.skip;
 d("supabase backend (against a real database)", () => {
   let be: typeof import("./backend-supabase").supabaseBackend;
   let lk: Awaited<ReturnType<typeof be.lookups>>;
-  let admin: { role: "admin"; memberId: string };
-  let user: { role: "user"; memberId: string };
+  let admin: Scope;
+  let user: Scope;
   const as = (sub: string) => {
     (globalThis as unknown as { __sub: string }).__sub = sub;
   };
@@ -73,8 +74,16 @@ d("supabase backend (against a real database)", () => {
   beforeAll(async () => {
     be = (await import("./backend-supabase")).supabaseBackend;
     lk = await be.lookups();
-    admin = { role: "admin", memberId: lk.members.find((m) => m.short_code === "EHT")!.id };
-    user = { role: "user", memberId: lk.members.find((m) => m.short_code === "PU")!.id };
+    admin = {
+      role: "admin",
+      access: "super_user",
+      memberId: lk.members.find((m) => m.short_code === "EHT")!.id,
+    };
+    user = {
+      role: "user",
+      access: "member",
+      memberId: lk.members.find((m) => m.short_code === "PU")!.id,
+    };
   });
 
   it("reads reference data and settings", () => {

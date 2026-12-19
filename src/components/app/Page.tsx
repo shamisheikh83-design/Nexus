@@ -1,9 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Plus, Search, Zap } from "lucide-react";
+import { Plus, Search, Zap } from "@/lib/icons";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/lib/session";
+import { canCreateTasks } from "@/lib/types";
 import { useActions } from "./actions";
 
 export function PageHeader({
@@ -22,9 +23,9 @@ export function PageHeader({
   const nav = useNavigate();
   const { scope } = useSession();
   const [q, setQ] = useState("");
-  const canCreate = scope?.role !== "user";
+  const canCreate = canCreateTasks(scope);
   return (
-    <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur md:px-6">
+    <header className="sticky top-[var(--dock-t,0px)] z-20 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/90 px-4 py-2.5 backdrop-blur md:px-6">
       <h1 className="page-title mr-auto truncate">{title}</h1>
       <form
         role="search"

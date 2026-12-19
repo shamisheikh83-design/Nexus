@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, FileText } from "lucide-react";
+import { Download, FileText } from "@/lib/icons";
 import { useRef, useState, type ReactNode } from "react";
 import {
   Bar,

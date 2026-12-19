@@ -1,4 +1,4 @@
-import type { Backend, Lookups } from "./backend";
+import type { Backend, BulkResult, Lookups } from "./backend";
 import { commitImport } from "./importer";
 import * as S from "./store";
 
@@ -13,6 +13,19 @@ const lookups = (): Lookups => {
     settings: d.settings,
   };
 };
+
+function bulk(ids: string[], fn: (id: string) => void): BulkResult {
+  const out: BulkResult = { done: 0, failed: [] };
+  for (const id of ids) {
+    try {
+      fn(id);
+      out.done++;
+    } catch (e) {
+      out.failed.push({ id, reason: e instanceof Error ? e.message : "Could not change it." });
+    }
+  }
+  return out;
+}
 
 /** The in-browser data layer (localStorage). Used until the Supabase schema exists. */
 export const localBackend: Backend = {
@@ -29,6 +42,9 @@ export const localBackend: Backend = {
   },
   reopenTask: async (scope, id) => S.reopenTask(scope, id),
   softDeleteTask: async (scope, id) => S.softDeleteTask(scope, id),
+  bulkMoveCategory: async (scope, ids, categoryId) =>
+    bulk(ids, (id) => void S.updateTask(scope, id, { category_id: categoryId })),
+  bulkDelete: async (scope, ids) => bulk(ids, (id) => S.softDeleteTask(scope, id)),
   saveLookup: async (scope, table, row) => {
     S.saveLookup(scope, table, row as never);
   },

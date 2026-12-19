@@ -21,6 +21,7 @@ import {
   reopenTask,
   resetDB,
   RuleError,
+  saveLookup,
   statusByKey,
   updateTask,
   type NewTaskInput,
@@ -34,7 +35,7 @@ const mk = (over: Partial<NewTaskInput> = {}) => createTask(admin, { ...base, ..
 beforeEach(() => {
   setClock(() => new Date("2026-12-13T08:00:00Z"));
   const d = resetDB();
-  admin = { role: "admin", memberId: d.members[0]!.id };
+  admin = { role: "admin", access: "super_user", memberId: d.members[0]!.id };
   base = {
     title: "Renew licence",
     details: "Renew the trade licence",
@@ -72,7 +73,9 @@ describe("task creation", () => {
   });
   it("blocks users from creating", () => {
     const d = getDB();
-    expect(() => createTask({ role: "user", memberId: d.members[0]!.id }, base)).toThrow(RuleError);
+    expect(() =>
+      createTask({ role: "user", access: "member", memberId: d.members[0]!.id }, base),
+    ).toThrow(RuleError);
   });
 });
 
@@ -178,7 +181,7 @@ describe("roles", () => {
     const d = getDB();
     const mine = mk({ assigned_to_id: d.members[0]!.id });
     mk({ assigned_to_id: d.members[1]!.id });
-    const user: Scope = { role: "user", memberId: d.members[0]!.id };
+    const user: Scope = { role: "user", access: "member", memberId: d.members[0]!.id };
     expect(queryTasks(user, {}).total).toBe(1);
     expect(() => updateTask(user, mine.id, { assigned_to_id: d.members[1]!.id })).toThrow();
     expect(
@@ -309,5 +312,77 @@ describe("import", () => {
     expect(getDB().tasks).toHaveLength(before);
     expect(getDB().settings.next_task_number).toBeGreaterThan(before);
     expect(mk().task_code).not.toBe("T-010");
+  });
+});
+
+describe("App Control roles in the local store", () => {
+  const scopeFor = (id: string, access: Scope["access"], role: Scope["role"]): Scope => ({
+    role,
+    access,
+    memberId: id,
+  });
+  it("a Member's powers follow the functional role; a Guest is read-only", () => {
+    const d = getDB();
+    const eht = d.members[0]!;
+    const intern = saveLookup(admin, "members", {
+      full_name: "Iris Intern",
+      short_code: "II",
+      role: "intern",
+      access: "member",
+      user_id: "u-intern",
+    } as never) as unknown as { id: string };
+    const guest = saveLookup(admin, "members", {
+      full_name: "Gus Guest",
+      short_code: "GG",
+      role: "director",
+      access: "guest",
+      user_id: "u-guest",
+    } as never) as unknown as { id: string };
+    const t1 = mk({ title: "Own task", assigned_to_id: intern.id });
+    mk({ title: "Someone else's", assigned_to_id: eht.id });
+    mk({ title: "Guest's task", assigned_to_id: guest.id });
+
+    const internScope = scopeFor(intern.id, "member", "user");
+    expect(queryTasks(internScope, {}, { sort: "default", dir: "asc", page: 1 }).rows).toHaveLength(
+      1,
+    );
+    expect(() => createTask(internScope, base)).toThrow(RuleError);
+    expect(updateTask(internScope, t1.id, { next_step: "Call them" }).next_step).toBe("Call them");
+
+    const guestScope = scopeFor(guest.id, "guest", "guest");
+    const seen = queryTasks(guestScope, {}, { sort: "default", dir: "asc", page: 1 }).rows;
+    expect(seen.map((r) => r.title)).toEqual(["Guest's task"]);
+    expect(() => createTask(guestScope, base)).toThrow(RuleError);
+    expect(() => updateTask(guestScope, seen[0]!.id, { next_step: "x" })).toThrow(/read-only/);
+    expect(() => addProgress(guestScope, seen[0]!.id, "hello")).toThrow(/read-only/);
+
+    const director = saveLookup(admin, "members", {
+      full_name: "Dee Director",
+      short_code: "DD",
+      role: "director",
+      access: "member",
+      user_id: "u-dir",
+    } as never) as unknown as { id: string };
+    const dirScope = scopeFor(director.id, "member", "manager");
+    expect(queryTasks(dirScope, {}, { sort: "default", dir: "asc", page: 1 }).rows).toHaveLength(3);
+    expect(createTask(dirScope, base).task_code).toBeTruthy();
+  });
+
+  it("only a Super User can appoint Admins, and the last Super User stays", () => {
+    const d = getDB();
+    const adminScope = scopeFor(d.members[0]!.id, "admin", "admin");
+    expect(() =>
+      saveLookup(adminScope, "members", {
+        full_name: "New Boss",
+        short_code: "NB",
+        role: "manager",
+        access: "admin",
+      } as never),
+    ).toThrow(/Super User/);
+    // demoting both Super Users is refused for the last one
+    saveLookup(admin, "members", { ...d.members[1]!, access: "admin" } as never);
+    expect(() =>
+      saveLookup(admin, "members", { ...d.members[0]!, access: "member" } as never),
+    ).toThrow(/At least one/);
   });
 });

@@ -1,9 +1,10 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import type { Backend, LookupTable, Lookups } from "./backend";
+import type { Backend, BulkResult, LookupTable, Lookups } from "./backend";
+import { checkMemberChange } from "./access";
 import { addDays, todayPK } from "./dates";
 import type { AttentionGroup, DashboardData, DashFilters } from "./queries";
-import { BANDS, GROUPS } from "./types";
+import { BANDS, GROUPS, type Member } from "./types";
 import { buildSummary, type ImportPlan } from "./importer";
 import { RuleError, type DB, type FeedItem } from "./store";
 import type {
@@ -204,6 +205,27 @@ async function audit(
     actor_id: scope.memberId,
   });
   if (r.error) console.warn("audit_log write failed", r.error.message);
+}
+
+/** Update many tasks in batches. Rows the database leaves untouched (not allowed or not visible) are reported. */
+async function bulkUpdate(
+  ids: string[],
+  patch: Record<string, unknown>,
+  denied: string,
+): Promise<BulkResult> {
+  const out: BulkResult = { done: 0, failed: [] };
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const r = await sb.from("tasks").update(patch).in("id", part).select("id");
+    if (r.error) {
+      for (const id of part) out.failed.push({ id, reason: friendly(r.error) });
+      continue;
+    }
+    const got = new Set((r.data ?? []).map((x: { id: string }) => x.id));
+    out.done += got.size;
+    for (const id of part) if (!got.has(id)) out.failed.push({ id, reason: denied });
+  }
+  return out;
 }
 
 export const supabaseBackend: Backend = {
@@ -514,6 +536,14 @@ export const supabaseBackend: Backend = {
     if (!r.data?.length) throw new RuleError("Only an admin can delete tasks.");
   },
 
+  async bulkMoveCategory(_scope, ids, categoryId) {
+    return bulkUpdate(ids, { category_id: categoryId }, "You can't move these tasks.");
+  },
+
+  async bulkDelete(_scope, ids) {
+    return bulkUpdate(ids, { is_deleted: true }, "Only an admin can delete tasks.");
+  },
+
   async saveLookup(scope, table, row) {
     const lk = await cachedLookups();
     const t = TABLE[table];
@@ -531,10 +561,15 @@ export const supabaseBackend: Backend = {
       if (old?.system_key && payload.is_closed !== undefined && payload.is_closed !== old.is_closed)
         throw new RuleError("System statuses can't change between open and closed.");
     }
-    if (table === "members" && row.id) {
-      const next = lk.members.map((m) => (m.id === row.id ? { ...m, ...(payload as object) } : m));
-      if (!next.some((m) => m.role === "admin" && m.is_active && m.user_id))
-        throw new RuleError("At least one active admin with a login is required.");
+    if (table === "members") {
+      const before = row.id ? lk.members.find((m) => m.id === row.id) : undefined;
+      const why = checkMemberChange(
+        scope,
+        before,
+        { access: "member", ...before, ...(payload as object) } as Member,
+        lk.members,
+      );
+      if (why) throw new RuleError(why);
     }
     if (row.id) {
       const old = ok(
@@ -705,6 +740,7 @@ export const supabaseBackend: Backend = {
                 .slice(0, 3)
                 .toUpperCase() || "NEW",
             role: "user",
+            access: "member",
             responsibility_group: "Others",
           },
         ],

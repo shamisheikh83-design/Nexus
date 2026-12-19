@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { Download } from "@/lib/icons";
 import { useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";

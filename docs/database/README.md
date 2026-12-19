@@ -2,10 +2,10 @@
 
 The app has two data layers behind one interface (`src/lib/backend.ts`):
 
-| Layer | When it is used |
-| --- | --- |
-| **Supabase** (`backend-supabase.ts`) | Automatically, as soon as the `tasks` table exists in the connected project. Email + password sign-in. |
-| **Local** (`backend-local.ts`) | Until then, or if `localStorage["ops.backend"] = "local"`. Data lives in one browser only, with a profile picker instead of a login. |
+| Layer                                | When it is used                                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Supabase** (`backend-supabase.ts`) | Automatically, as soon as the `tasks` table exists in the connected project. Email + password sign-in.                               |
+| **Local** (`backend-local.ts`)       | Until then, or if `localStorage["ops.backend"] = "local"`. Data lives in one browser only, with a profile picker instead of a login. |
 
 The app checks once at start-up, so there is nothing to configure: apply the schema and reload.
 
@@ -55,7 +55,23 @@ Supabase Auth), and the browser UI in database mode. Check those first after swi
 
 ## Roles, safeupdate and imports (latest changes)
 
-- **Roles.** `team_members.role` accepts `admin`, `manager`, `executive`, `assistant_manager`, `intern`, `user`. Permissions use a tier from `public.role_tier(role)`: executive and assistant manager behave as **manager**, intern behaves as **user**. Update `role_tier` and `src/lib/types.ts` (`MEMBER_ROLES`) together.
+- **Roles.** See "App Control roles vs functional roles" below.
 - **"UPDATE requires a WHERE clause".** The API role loads `safeupdate`, so every `UPDATE`/`DELETE` in functions and triggers needs a `WHERE` (use `where id` on `app_settings`). `src/lib/schema.test.ts` scans `schema.sql` for violations.
 - **Imports** are sent in chunks (40 tasks / 150 history rows) because API requests time out after 8 seconds; only the last chunk records the batch and audit entry. If a chunk fails, re-run the same file.
 - **Themes** are generated: edit `src/lib/themes.ts`, run `bun run themes`, commit `src/themes.generated.css`. Tests check contrast for every theme.
+
+## App Control roles vs functional roles (2026-12-19)
+
+Two separate settings on each team member:
+
+| Setting                         | Values                                                                    | Meaning                                   |
+| ------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------- |
+| **App Control role** (`access`) | `super_user`, `admin`, `member`, `guest`                                  | What the person may do in the app         |
+| **Functional role** (`role`)    | `director`, `manager`, `executive`, `assistant_manager`, `intern`, `user` | The job; decides what a **Member** can do |
+
+`public.my_tier()` combines them: Super User and Admin work at `admin` tier, Guest is read-only, a Member follows `role_tier(role)` (Director, Manager, Executive, Assistant Manager = `manager`; Intern, User = `user`). The app mirrors this in `effectiveTier` (`src/lib/types.ts`) and `checkMemberChange` (`src/lib/access.ts`); the database enforces it with RLS, `tasks_before_update` and the `guard_team_members` trigger.
+
+- Only a Super User can appoint, change or deactivate Admins and Super Users, and there is always one active Super User with a login.
+- Guests see only the tasks assigned to them and cannot create, update or comment (enforced in RLS as well as the UI).
+- The migration `migrations/2026-12-19-access-roles.sql` turns the old `admin` job role into Director + Super User, so nobody loses access.
+- Apply the migration, then publish the matching app version: an older build does not know the `access` column.

@@ -116,11 +116,11 @@
   --chart-3: #d99a35;
   --chart-4: #d9534f;
   --chart-5: #8792a2;
-  --sidebar: #ffffff;
+  --sidebar: #eaf0f7;
   --sidebar-foreground: #17243a;
   --sidebar-primary: #17243a;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e9f0f8;
+  --sidebar-accent: #d6e3f3;
   --sidebar-accent-foreground: #17243a;
   --sidebar-border: #e2e7ee;
   --sidebar-ring: #4388d6;
@@ -139,7 +139,9 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-size: 14px;
-    font-feature-settings: "tnum" 1, "cv11" 1;
+    font-feature-settings:
+      "tnum" 1,
+      "cv11" 1;
     font-variant-numeric: tabular-nums;
   }
   :focus-visible {
@@ -328,7 +330,11 @@
 }
 /* 10 gradient */
 [data-card-style="gradient"] .dash-card {
-  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%, var(--surface) 62%);
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--accent) 26%, var(--surface)) 0%,
+    var(--surface) 62%
+  );
   border-color: color-mix(in srgb, var(--accent) 24%, var(--surface));
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
 }
@@ -343,4 +349,15 @@ html.dark [data-card-style="glass"].dash-grid {
 /* hover tint for cards that are themselves links */
 .dash-card a:hover {
   background-color: color-mix(in srgb, var(--navy) 5%, transparent);
+}
+
+/* navigation icons take the icon pack's accent colour (Glass, Fedora, CentOS) */
+.nav-icon {
+  color: var(--nav-icon, currentColor);
+}
+/* panel docked at the top: sticky page headers sit below it */
+@media (min-width: 768px) {
+  html[data-dock="top"] {
+    --dock-t: 3.5rem;
+  }
 }

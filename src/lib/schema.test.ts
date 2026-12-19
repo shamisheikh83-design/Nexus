@@ -17,19 +17,46 @@ describe("database schema", () => {
     expect(bad, `statements without WHERE:\n${bad.join("\n")}`).toEqual([]);
   });
 
-  it("allows exactly the six team roles and maps each to a permission tier", () => {
+  it("allows exactly six functional roles (Director in, Admin out) and maps each to a permission tier", () => {
     const check = /role in \(([^)]*)\)/.exec(sql)?.[1] ?? "";
     const roles = check.split(",").map((r) => r.trim().replace(/'/g, ""));
     expect(roles.sort()).toEqual([
-      "admin",
       "assistant_manager",
+      "director",
       "executive",
       "intern",
       "manager",
       "user",
     ]);
     for (const r of roles) expect(sql).toMatch(new RegExp(`'${r}'`));
+    expect(sql).toMatch(/when 'director' then 'manager'/);
     expect(sql).toMatch(/when 'executive' then 'manager'/);
     expect(sql).toMatch(/when 'assistant_manager' then 'manager'/);
+  });
+
+  it("has four App Control roles, separate from the functional role, and guards who can change them", () => {
+    const check = /access in \(([^)]*)\)/.exec(sql)?.[1] ?? "";
+    expect(
+      check
+        .split(",")
+        .map((r) => r.trim().replace(/'/g, ""))
+        .sort(),
+    ).toEqual(["admin", "guest", "member", "super_user"]);
+    expect(sql).toMatch(/function public\.my_tier\(\)/);
+    expect(sql).toMatch(/guard_team_members/);
+    expect(sql).toMatch(/At least one active Super User with a login is required/);
+    // guests are read-only in the database too
+    expect(sql).toMatch(/Guests have read-only access/);
+    expect(sql).toMatch(/my_tier\(\) <> 'guest'/);
+  });
+
+  it("keeps the migration file free of UPDATE/DELETE without WHERE", () => {
+    const m = readFileSync("docs/database/migrations/2026-12-19-access-roles.sql", "utf8")
+      .split("\n")
+      .map((l) => l.replace(/--.*$/, ""))
+      .join("\n");
+    const statements = m.match(/\bupdate\s+(public\.)?\w+\s+set\b[^;]*;/gi) ?? [];
+    expect(statements.length).toBeGreaterThan(0);
+    expect(statements.filter((x) => !/\bwhere\b/i.test(x))).toEqual([]);
   });
 });

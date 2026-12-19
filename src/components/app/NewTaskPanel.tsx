@@ -1,18 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/lib/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { invalidateData } from "@/lib/hooks";
 import { loadPrefs, rememberUse, useLookups, useSession } from "@/lib/session";
@@ -20,6 +13,7 @@ import { uid } from "@/lib/store";
 import { todayPK } from "@/lib/dates";
 import { useQueryClient } from "@tanstack/react-query";
 import { Combobox, DateField, Field } from "./bits";
+import { FloatingWindow } from "./FloatingWindow";
 import type { NewTaskDefaults } from "./actions";
 
 const schema = z
@@ -168,168 +162,20 @@ export function NewTaskPanel({
     })();
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-[480px]"
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            void save(false);
-          }
-        }}
-      >
-        <SheetHeader className="border-b px-5 py-4 text-left">
-          <SheetTitle className="text-[17px] font-semibold">New Task</SheetTitle>
-          <SheetDescription className="sr-only">Create a task</SheetDescription>
-        </SheetHeader>
-        <form
-          id="new-task-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save(false);
-          }}
-          className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
-        >
-          <Field label="Task Title" required error={errors.title?.message} htmlFor="nt-title">
-            <Input
-              id="nt-title"
-              autoComplete="off"
-              className="max-md:min-h-11"
-              {...register("title")}
-            />
-          </Field>
-          <Field
-            label="Details / Action"
-            required
-            error={errors.details?.message}
-            htmlFor="nt-details"
-          >
-            <Textarea id="nt-details" rows={3} {...register("details")} />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Category" required error={errors.category_id?.message}>
-              <Controller
-                control={control}
-                name="category_id"
-                render={({ field }) => (
-                  <Combobox
-                    ariaLabel="Category"
-                    value={field.value}
-                    onChange={field.onChange}
-                    placeholder="Select category"
-                    options={lk.categories.map((c) => ({ value: c.id, label: c.name }))}
-                  />
-                )}
-              />
-            </Field>
-            <Field label="Company" required error={errors.company_id?.message}>
-              <Controller
-                control={control}
-                name="company_id"
-                render={({ field }) => (
-                  <Combobox
-                    ariaLabel="Company"
-                    value={field.value}
-                    onChange={field.onChange}
-                    options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
-                  />
-                )}
-              />
-            </Field>
-            <Field label="Assigned To" required error={errors.assigned_to_id?.message}>
-              <Controller
-                control={control}
-                name="assigned_to_id"
-                render={({ field }) => (
-                  <Combobox
-                    ariaLabel="Assigned To"
-                    value={field.value}
-                    onChange={field.onChange}
-                    options={people}
-                  />
-                )}
-              />
-            </Field>
-            <Field label="Priority" required error={errors.priority_id?.message}>
-              <Controller
-                control={control}
-                name="priority_id"
-                render={({ field }) => (
-                  <Combobox
-                    ariaLabel="Priority"
-                    value={field.value}
-                    onChange={field.onChange}
-                    options={lk.priorities.map((p) => ({
-                      value: p.id,
-                      label: p.name,
-                      color: p.color,
-                    }))}
-                  />
-                )}
-              />
-            </Field>
-            <Field label="Status" required error={errors.status_id?.message}>
-              <Controller
-                control={control}
-                name="status_id"
-                render={({ field }) => (
-                  <Combobox
-                    ariaLabel="Status"
-                    value={field.value}
-                    onChange={field.onChange}
-                    options={openStatuses.map((s) => ({
-                      value: s.id,
-                      label: s.name,
-                      color: s.color,
-                    }))}
-                  />
-                )}
-              />
-            </Field>
-            <Field label="Due Date" required error={errors.due_date?.message}>
-              <Controller
-                control={control}
-                name="due_date"
-                render={({ field }) => (
-                  <DateField
-                    ariaLabel="Due Date"
-                    chips
-                    clearable={false}
-                    min={todayPK()}
-                    value={field.value}
-                    onChange={(v) => field.onChange(v ?? "")}
-                  />
-                )}
-              />
-            </Field>
-          </div>
-          <div className="rounded-lg border">
-            <button
-              type="button"
-              onClick={() => setMore((m) => !m)}
-              aria-expanded={more}
-              className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-[13px] font-medium text-slate"
-            >
-              More details{" "}
-              <ChevronDown className={`size-4 transition-transform ${more ? "rotate-180" : ""}`} />
-            </button>
-            {more && (
-              <div className="space-y-4 border-t p-3">
-                <Field label="Latest Update" htmlFor="nt-latest">
-                  <Textarea id="nt-latest" rows={2} {...register("latest_update")} />
-                </Field>
-                <Field label="Next Step" htmlFor="nt-next">
-                  <Input id="nt-next" {...register("next_step")} />
-                </Field>
-                <Field label="MJT Job ID" htmlFor="nt-mjt">
-                  <Input id="nt-mjt" {...register("mjt_job_id")} />
-                </Field>
-              </div>
-            )}
-          </div>
-        </form>
+    <FloatingWindow
+      open={open}
+      onClose={() => onOpenChange(false)}
+      title="New Task"
+      description="Create a task. Drag the title bar to move this window anywhere in the app."
+      storageKey="nx.window.newtask"
+      width={480}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          void save(false);
+        }
+      }}
+      footer={
         <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-card px-5 py-3">
           <span className="text-xs text-muted-foreground max-sm:hidden">
             Ctrl/⌘ + Enter to save
@@ -362,7 +208,155 @@ export function NewTaskPanel({
             </Button>
           </div>
         </div>
-      </SheetContent>
-    </Sheet>
+      }
+    >
+      <form
+        id="new-task-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(false);
+        }}
+        className="flex-1 space-y-4 overflow-y-auto px-5 py-4"
+      >
+        <Field label="Task Title" required error={errors.title?.message} htmlFor="nt-title">
+          <Input
+            id="nt-title"
+            autoComplete="off"
+            className="max-md:min-h-11"
+            {...register("title")}
+          />
+        </Field>
+        <Field
+          label="Details / Action"
+          required
+          error={errors.details?.message}
+          htmlFor="nt-details"
+        >
+          <Textarea id="nt-details" rows={3} {...register("details")} />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Category" required error={errors.category_id?.message}>
+            <Controller
+              control={control}
+              name="category_id"
+              render={({ field }) => (
+                <Combobox
+                  ariaLabel="Category"
+                  value={field.value}
+                  onChange={field.onChange}
+                  placeholder="Select category"
+                  options={lk.categories.map((c) => ({ value: c.id, label: c.name }))}
+                />
+              )}
+            />
+          </Field>
+          <Field label="Company" required error={errors.company_id?.message}>
+            <Controller
+              control={control}
+              name="company_id"
+              render={({ field }) => (
+                <Combobox
+                  ariaLabel="Company"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={lk.companies.map((c) => ({ value: c.id, label: c.name }))}
+                />
+              )}
+            />
+          </Field>
+          <Field label="Assigned To" required error={errors.assigned_to_id?.message}>
+            <Controller
+              control={control}
+              name="assigned_to_id"
+              render={({ field }) => (
+                <Combobox
+                  ariaLabel="Assigned To"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={people}
+                />
+              )}
+            />
+          </Field>
+          <Field label="Priority" required error={errors.priority_id?.message}>
+            <Controller
+              control={control}
+              name="priority_id"
+              render={({ field }) => (
+                <Combobox
+                  ariaLabel="Priority"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={lk.priorities.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    color: p.color,
+                  }))}
+                />
+              )}
+            />
+          </Field>
+          <Field label="Status" required error={errors.status_id?.message}>
+            <Controller
+              control={control}
+              name="status_id"
+              render={({ field }) => (
+                <Combobox
+                  ariaLabel="Status"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={openStatuses.map((s) => ({
+                    value: s.id,
+                    label: s.name,
+                    color: s.color,
+                  }))}
+                />
+              )}
+            />
+          </Field>
+          <Field label="Due Date" required error={errors.due_date?.message}>
+            <Controller
+              control={control}
+              name="due_date"
+              render={({ field }) => (
+                <DateField
+                  ariaLabel="Due Date"
+                  chips
+                  clearable={false}
+                  min={todayPK()}
+                  value={field.value}
+                  onChange={(v) => field.onChange(v ?? "")}
+                />
+              )}
+            />
+          </Field>
+        </div>
+        <div className="rounded-lg border">
+          <button
+            type="button"
+            onClick={() => setMore((m) => !m)}
+            aria-expanded={more}
+            className="flex min-h-11 w-full items-center justify-between px-3 py-2.5 text-[13px] font-medium text-slate"
+          >
+            More details{" "}
+            <ChevronDown className={`size-4 transition-transform ${more ? "rotate-180" : ""}`} />
+          </button>
+          {more && (
+            <div className="space-y-4 border-t p-3">
+              <Field label="Latest Update" htmlFor="nt-latest">
+                <Textarea id="nt-latest" rows={2} {...register("latest_update")} />
+              </Field>
+              <Field label="Next Step" htmlFor="nt-next">
+                <Input id="nt-next" {...register("next_step")} />
+              </Field>
+              <Field label="MJT Job ID" htmlFor="nt-mjt">
+                <Input id="nt-mjt" {...register("mjt_job_id")} />
+              </Field>
+            </div>
+          )}
+        </div>
+      </form>
+    </FloatingWindow>
   );
 }

@@ -57,7 +57,10 @@ create table public.team_members (
   short_code text not null,
   email text,
   user_id uuid unique references auth.users(id) on delete set null,   -- null = assignable, cannot sign in
-  role text not null default 'user' check (role in ('admin','manager','executive','assistant_manager','intern','user')),
+  -- functional role: the job someone does. What a Member may do follows from it (see role_tier)
+  role text not null default 'user' check (role in ('director','manager','executive','assistant_manager','intern','user')),
+  -- App Control role: what someone may do in the app
+  access text not null default 'member' check (access in ('super_user','admin','member','guest')),
   responsibility_group text not null default 'Others' check (responsibility_group in ('Ehtisham','Sir Munir','Others')),
   is_active boolean not null default true
 );
@@ -102,20 +105,66 @@ create or replace function public.my_role() returns text
 language sql stable security definer set search_path = public as
 $$ select role from public.team_members where user_id = auth.uid() and is_active $$;
 
-create or replace function public.is_admin() returns boolean
-language sql stable as $$ select coalesce(public.my_role() = 'admin', false) $$;
+create or replace function public.my_access() returns text
+language sql stable security definer set search_path = public as
+$$ select access from public.team_members where user_id = auth.uid() and is_active $$;
 
--- Permission tiers. Executive and Assistant Manager work at manager level (see every task, create and assign);
--- Intern works at user level (own tasks only). Change the mapping here and nowhere else.
+-- Permission tiers for the functional role. Director, Manager, Executive and Assistant Manager work at manager level
+-- (see every task, create and assign); Intern and User work at user level (own tasks only). Change the mapping here only.
 create or replace function public.role_tier(r text) returns text
 language sql immutable as $$
-  select case r when 'admin' then 'admin'
-                when 'manager' then 'manager' when 'executive' then 'manager' when 'assistant_manager' then 'manager'
+  select case r when 'director' then 'manager' when 'manager' then 'manager'
+                when 'executive' then 'manager' when 'assistant_manager' then 'manager'
                 else 'user' end
 $$;
 
+-- The tier someone actually works at: Super User and Admin are 'admin', Guest is read-only, a Member follows the functional role.
+create or replace function public.my_tier() returns text
+language sql stable security definer set search_path = public as $$
+  select case m.access when 'super_user' then 'admin' when 'admin' then 'admin' when 'guest' then 'guest'
+                       else public.role_tier(m.role) end
+    from public.team_members m where m.user_id = auth.uid() and m.is_active
+$$;
+
+create or replace function public.is_admin() returns boolean
+language sql stable as $$ select coalesce(public.my_tier() = 'admin', false) $$;
+create or replace function public.is_super_user() returns boolean
+language sql stable as $$ select coalesce(public.my_access() = 'super_user', false) $$;
 create or replace function public.is_manager_or_admin() returns boolean
-language sql stable as $$ select coalesce(public.role_tier(public.my_role()) in ('admin','manager'), false) $$;
+language sql stable as $$ select coalesce(public.my_tier() in ('admin','manager'), false) $$;
+
+-- Only a Super User appoints, changes or deactivates Admins and Super Users; there is always one active Super User with a login.
+create or replace function public.guard_team_members() returns trigger
+language plpgsql set search_path = public as $$   -- not SECURITY DEFINER: current_user must be the caller's role
+declare actor text;
+begin
+  if current_user in ('authenticated','anon') then
+    actor := public.my_access();
+    if actor is distinct from 'super_user' then
+      if tg_op = 'INSERT' then
+        if new.access in ('super_user','admin') then raise exception 'Only a Super User can appoint an Admin or Super User'; end if;
+      elsif tg_op = 'DELETE' then
+        if old.access in ('super_user','admin') then raise exception 'Only a Super User can remove an Admin or Super User'; end if;
+      else
+        if old.access = 'super_user' then raise exception 'Only a Super User can change a Super User'; end if;
+        if new.access in ('super_user','admin') and new.access is distinct from old.access then
+          raise exception 'Only a Super User can appoint an Admin or Super User';
+        end if;
+        if old.access = 'admin' and (new.access is distinct from old.access or new.is_active is distinct from old.is_active) then
+          raise exception 'Only a Super User can change or deactivate an Admin';
+        end if;
+      end if;
+    end if;
+  end if;
+  if tg_op in ('UPDATE','DELETE') and old.access = 'super_user' and old.is_active and old.user_id is not null
+     and (tg_op = 'DELETE' or new.access <> 'super_user' or not new.is_active or new.user_id is null)
+     and not exists (select 1 from public.team_members t where t.access = 'super_user' and t.is_active and t.user_id is not null and t.id <> old.id) then
+    raise exception 'At least one active Super User with a login is required';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+create trigger team_members_guard before insert or update or delete on public.team_members
+  for each row execute function public.guard_team_members();
 
 -- ---------------------------------------------------------------------
 -- Tasks
@@ -270,10 +319,11 @@ create trigger tasks_bi before insert on public.tasks for each row execute funct
 -- ---------------------------------------------------------------------
 create or replace function public.tasks_before_update() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare so public.statuses; sn public.statuses; me uuid := public.my_member_id(); r text := public.my_role(); tier text := public.role_tier(public.my_role());
+declare so public.statuses; sn public.statuses; me uuid := public.my_member_id(); r text := public.my_role(); tier text := public.my_tier();
 begin
   if new.task_code <> old.task_code then raise exception 'Task ID cannot be changed'; end if;
   if r is null and current_user not in ('postgres','service_role') then raise exception 'Not signed in'; end if;
+  if tier = 'guest' then raise exception 'Guests have read-only access'; end if;
   if tier = 'user' then
     if new.assigned_to_id <> old.assigned_to_id then raise exception 'You cannot reassign tasks'; end if;
     if new.is_deleted <> old.is_deleted then raise exception 'Only an admin can delete tasks'; end if;
@@ -597,13 +647,13 @@ create or replace function public.claim_admin(p_short_code text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
-  if exists (select 1 from public.team_members where role = 'admin' and is_active and user_id is not null) then
-    raise exception 'An admin is already set up. Ask them to link your account.';
+  if exists (select 1 from public.team_members where access = 'super_user' and is_active and user_id is not null) then
+    raise exception 'A Super User is already set up. Ask them to link your account.';
   end if;
   update public.team_members set user_id = auth.uid(),
          email = coalesce(email, (select email from auth.users where id = auth.uid()))
-   where upper(short_code) = upper(p_short_code) and role = 'admin' and user_id is null;
-  if not found then raise exception 'No unlinked admin profile with code %', p_short_code; end if;
+   where upper(short_code) = upper(p_short_code) and access = 'super_user' and user_id is null;
+  if not found then raise exception 'No unlinked starter profile with code %', p_short_code; end if;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -639,13 +689,13 @@ create policy tasks_read on public.tasks for select to authenticated
   using (public.is_admin() or (not is_deleted and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id())));
 create policy tasks_insert on public.tasks for insert to authenticated with check (public.is_manager_or_admin());
 create policy tasks_update on public.tasks for update to authenticated
-  using (public.is_manager_or_admin() or assigned_to_id = public.my_member_id())
-  with check (public.is_manager_or_admin() or assigned_to_id = public.my_member_id());
+  using (public.my_tier() <> 'guest' and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id()))
+  with check (public.my_tier() <> 'guest' and (public.is_manager_or_admin() or assigned_to_id = public.my_member_id()));
 -- no DELETE policy: tasks are soft-deleted (is_deleted) by admins only.
 
 create policy task_updates_read on public.task_updates for select to authenticated using (public.can_see_task(task_id));
 create policy task_updates_insert on public.task_updates for insert to authenticated
-  with check (public.can_see_task(task_id) and created_by = public.my_member_id());
+  with check (public.can_see_task(task_id) and created_by = public.my_member_id() and public.my_tier() <> 'guest');
 create policy activity_read on public.activity_log for select to authenticated using (public.can_see_task(task_id) or public.is_admin());
 create policy audit_admin on public.audit_log for select to authenticated using (public.is_admin());
 create policy audit_insert on public.audit_log for insert to authenticated with check (public.is_admin());
@@ -665,8 +715,8 @@ insert into public.categories (name, icon, color, sort_order) values
   ('Sales & Reports','TrendingUp','#26966f',3), ('Finance & Bills','Wallet','#344b68',4),
   ('IT & Systems','Monitor','#8792a2',5), ('HR & Team','Users','#4388d6',6), ('Reminders','Bell','#d9534f',7);
 insert into public.companies (name, short_code, sort_order) values ('Default Company','DEF',1);
-insert into public.team_members (full_name, short_code, role, responsibility_group) values
-  ('Ehtisham','EHT','admin','Ehtisham'), ('Sir Munir','SM','admin','Sir Munir');
+insert into public.team_members (full_name, short_code, role, access, responsibility_group) values
+  ('Ehtisham','EHT','director','super_user','Ehtisham'), ('Sir Munir','SM','director','super_user','Sir Munir');
 insert into public.app_settings (default_company_id, default_assignee_id)
   select (select id from public.companies limit 1), (select id from public.team_members where short_code='EHT');
 
@@ -692,7 +742,7 @@ begin
   loop
     execute format('revoke execute on function %s from public, anon', r.sig);
     if r.proname in ('log_event','log_val','guard_statuses','forbid_change','tasks_before_insert','tasks_before_update',
-                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings') then
+                     'tasks_after_insert','tasks_after_update','task_updates_after_insert','guard_app_settings','guard_team_members') then
       execute format('revoke execute on function %s from authenticated', r.sig);
     else
       execute format('grant execute on function %s to authenticated', r.sig);

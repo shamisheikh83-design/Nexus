@@ -1,3 +1,4 @@
+import { checkMemberChange, migrateMember } from "./access";
 import { addDays, dateInPK, diffDays, fmtDate, nowISO, todayPK } from "./dates";
 import type {
   ActivityEntry,
@@ -110,7 +111,8 @@ export function seed(): DB {
     short_code,
     email: null,
     user_id: uid(),
-    role: "admin",
+    role: "director",
+    access: "super_user",
     responsibility_group: group,
     is_active: true,
   });
@@ -155,6 +157,7 @@ export function getDB(): DB {
       const raw = window.localStorage.getItem(KEY);
       if (raw) {
         db = JSON.parse(raw) as DB;
+        db.members.forEach(migrateMember);
         return db;
       }
     } catch {
@@ -302,8 +305,9 @@ export function enrich(t: Task, d: DB = getDB(), today = todayPK()): TaskView {
 /* Permissions (RLS equivalents)                                       */
 /* ------------------------------------------------------------------ */
 export const isAdmin = (r: Role) => r === "admin";
+const isManagerTier = (r: Role) => r === "admin" || r === "manager";
 export function canSeeTask(scope: Scope, t: Task) {
-  return scope.role !== "user" || t.assigned_to_id === scope.memberId;
+  return isManagerTier(scope.role) || t.assigned_to_id === scope.memberId;
 }
 export function scopedTasks(scope: Scope, d: DB = getDB()) {
   return d.tasks.filter((t) => !t.is_deleted && canSeeTask(scope, t));
@@ -453,7 +457,7 @@ export function createTask(
 ): TaskView {
   const d = getDB();
   const actor = actorOf(scope);
-  need(scope.role !== "user", "Your role cannot create tasks.");
+  need(isManagerTier(scope.role), "Your role cannot create tasks.");
   if (opts.idempotencyKey) {
     const existing = idemKeys.get(opts.idempotencyKey);
     const t = existing && d.tasks.find((x) => x.id === existing);
@@ -535,6 +539,7 @@ export function addProgress(scope: Scope, taskId: string, note: string, asCorrec
   const actor = actorOf(scope);
   const t = d.tasks.find((x) => x.id === taskId && !x.is_deleted);
   need(!!t && canSeeTask(scope, t));
+  need(scope.role !== "guest", "Guests have read-only access.");
   const text = note.trim();
   if (!text) throw new RuleError("Write the update first.");
   const body = asCorrection && isAdmin(scope.role) ? `Correction: ${text}` : text;
@@ -610,6 +615,7 @@ export function updateTask(
   const actor = actorOf(scope);
   const t = d.tasks.find((x) => x.id === taskId && !x.is_deleted);
   need(!!t && canSeeTask(scope, t), "Task not found.");
+  need(scope.role !== "guest", "Guests have read-only access.");
   if (scope.role === "user")
     need(
       patch.assigned_to_id === undefined || patch.assigned_to_id === t!.assigned_to_id,
@@ -946,13 +952,15 @@ export function saveLookup<T extends { id: string }>(
           x.id === row.id ? ({ ...x, ...row } as unknown as Member) : (x as unknown as Member),
         )
       : [...(list as unknown as Member[]), row as unknown as Member];
-    const hasAdmin = cand.some(
-      (m) =>
-        m.role === "admin" &&
-        m.is_active &&
-        (m.user_id || (row.id === undefined && m === (row as unknown as Member))),
+    const after = cand.find((m) => (row.id ? m.id === row.id : m === (row as unknown as Member)))!;
+    const before = row.id ? (list as unknown as Member[]).find((m) => m.id === row.id) : undefined;
+    const why = checkMemberChange(
+      scope,
+      before,
+      { ...after, access: after.access ?? "member" },
+      d.members,
     );
-    if (!hasAdmin) throw new RuleError("At least one active admin with a login is required.");
+    if (why) throw new RuleError(why);
   }
   let saved: T;
   if (row.id) {
@@ -974,6 +982,7 @@ export function saveLookup<T extends { id: string }>(
       const m = saved as unknown as Member;
       m.responsibility_group = m.responsibility_group ?? "Others";
       m.role = m.role ?? "user";
+      m.access = m.access ?? "member";
       m.user_id = m.user_id ?? null;
     }
     list.push(saved);

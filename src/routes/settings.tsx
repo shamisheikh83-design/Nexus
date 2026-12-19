@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "@/lib/icons";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { CollapsibleSection } from "@/components/app/Section";
+import { AccessPanel, VersionPanel } from "@/components/app/SettingsPanels";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CATEGORY_ICONS,
@@ -31,7 +33,7 @@ import { invalidateData } from "@/lib/hooks";
 import { useLookups, useSession } from "@/lib/session";
 import { useQuery } from "@tanstack/react-query";
 import { uid } from "@/lib/store";
-import { MEMBER_ROLES, roleLabel } from "@/lib/types";
+import { MEMBER_ROLES, accessLabel, roleLabel } from "@/lib/types";
 import type { Group, Role } from "@/lib/types";
 
 export const Route = createFileRoute("/settings")({
@@ -116,7 +118,7 @@ const CONFIG: Record<
       { key: "email", label: "Email", type: "text" },
       {
         key: "role",
-        label: "Role",
+        label: "Functional role",
         type: "select",
         options: MEMBER_ROLES.map((r) => ({ value: r.value, label: r.label })),
       },
@@ -179,6 +181,7 @@ function LookupTab({ table }: { table: Table }) {
     if (table === "members")
       Object.assign(d, {
         role: "user",
+        access: "member",
         responsibility_group: "Others",
         login: false,
         short_code: "",
@@ -241,7 +244,8 @@ function LookupTab({ table }: { table: Table }) {
                   {table === "members" && (
                     <>
                       {r.short_code as string} · {roleLabel(r.role as string)} ·{" "}
-                      {r.responsibility_group as string} · {r.user_id ? "can sign in" : "no login"}
+                      {accessLabel(r.access as string)} · {r.responsibility_group as string} ·{" "}
+                      {r.user_id ? "can sign in" : "no login"}
                     </>
                   )}
                   {table === "companies" && (r.short_code as string)}
@@ -408,8 +412,8 @@ function LookupTab({ table }: { table: Table }) {
             {table === "members" && (
               <p className="meta mb-2">
                 <b>{roleLabel(String(edit?.role ?? "user"))}:</b>{" "}
-                {MEMBER_ROLES.find((r) => r.value === edit?.role)?.hint}. Executive and Assistant
-                Manager have manager-level access; Intern has the same access as User.
+                {MEMBER_ROLES.find((r) => r.value === edit?.role)?.hint}. This is the job role; what
+                the person may do in the app is set separately under Access Control.
               </p>
             )}
             {table === "members" && mode === "supabase" && (
@@ -596,31 +600,92 @@ function AuditTab() {
   );
 }
 
+/** Sections of Settings > Setup, in the order they appear. */
+const SETUP: { id: string; title: string; hint: string; render: () => React.ReactNode }[] = [
+  {
+    id: "companies",
+    title: "Companies",
+    hint: "The businesses tasks belong to",
+    render: () => <LookupTab table="companies" />,
+  },
+  {
+    id: "members",
+    title: "Team Members",
+    hint: "People, their functional role and responsibility group",
+    render: () => <LookupTab table="members" />,
+  },
+  {
+    id: "categories",
+    title: "Categories",
+    hint: "How tasks are grouped",
+    render: () => <LookupTab table="categories" />,
+  },
+  {
+    id: "priorities",
+    title: "Priorities",
+    hint: "Priority names, order and colours",
+    render: () => <LookupTab table="priorities" />,
+  },
+  {
+    id: "statuses",
+    title: "Statuses",
+    hint: "Task statuses and whether they close a task",
+    render: () => <LookupTab table="statuses" />,
+  },
+  {
+    id: "defaults",
+    title: "Defaults",
+    hint: "Default company and assignee for new tasks",
+    render: () => <SettingsForm kind="defaults" />,
+  },
+  {
+    id: "taskid",
+    title: "Task ID",
+    hint: "Prefix and next number",
+    render: () => <SettingsForm kind="taskid" />,
+  },
+  {
+    id: "dashboard",
+    title: "Dashboard Rules",
+    hint: "Thresholds behind the dashboard flags",
+    render: () => <SettingsForm kind="dashboard" />,
+  },
+];
+export const SETUP_SECTION_ORDER = SETUP.map((x) => x.id);
+
+function SetupTab() {
+  return (
+    <div className="space-y-4">
+      {SETUP.map((x, i) => (
+        <CollapsibleSection
+          key={x.id}
+          id={`setup-${x.id}`}
+          title={x.title}
+          hint={x.hint}
+          defaultOpen={i === 0}
+        >
+          {x.render()}
+        </CollapsibleSection>
+      ))}
+    </div>
+  );
+}
+
 function SettingsPage() {
   const { scope } = useSession();
-  // Appearance is personal and open to everyone; the rest is for admins.
-  if (scope?.role !== "admin")
-    return (
-      <>
-        <PageHeader title="Settings" />
-        <PageBody>
-          <h2 className="section-title">Appearance</h2>
-          <AppearancePanel />
-        </PageBody>
-      </>
-    );
+  const isAdmin = scope?.role === "admin";
+  // Appearance and Version & Build are open to everyone; the rest is for Admins and Super Users.
   const tabs: [string, string][] = [
     ["appearance", "Appearance"],
-    ["categories", "Categories"],
-    ["companies", "Companies"],
-    ["members", "Team Members"],
-    ["priorities", "Priorities"],
-    ["statuses", "Statuses"],
-    ["defaults", "Defaults"],
-    ["taskid", "Task ID"],
-    ["dashboard", "Dashboard rules"],
-    ["import", "Data Import"],
-    ["audit", "Audit Log"],
+    ...(isAdmin
+      ? ([
+          ["setup", "Setup"],
+          ["access", "Access Control"],
+          ["import", "Data Import"],
+          ["audit", "Audit Log"],
+        ] as [string, string][])
+      : []),
+    ["version", "Version & Build"],
   ];
   return (
     <>
@@ -639,27 +704,24 @@ function SettingsPage() {
           <TabsContent value="appearance" className="mt-4">
             <AppearancePanel />
           </TabsContent>
-          {(["categories", "companies", "members", "priorities", "statuses"] as Table[]).map(
-            (t) => (
-              <TabsContent key={t} value={t} className="mt-4">
-                <LookupTab table={t} />
+          {isAdmin && (
+            <>
+              <TabsContent value="setup" className="mt-4">
+                <SetupTab />
               </TabsContent>
-            ),
+              <TabsContent value="access" className="mt-4">
+                <AccessPanel />
+              </TabsContent>
+              <TabsContent value="import" className="mt-4">
+                <ImportWizard />
+              </TabsContent>
+              <TabsContent value="audit" className="mt-4">
+                <AuditTab />
+              </TabsContent>
+            </>
           )}
-          <TabsContent value="defaults" className="mt-4">
-            <SettingsForm kind="defaults" />
-          </TabsContent>
-          <TabsContent value="taskid" className="mt-4">
-            <SettingsForm kind="taskid" />
-          </TabsContent>
-          <TabsContent value="dashboard" className="mt-4">
-            <SettingsForm kind="dashboard" />
-          </TabsContent>
-          <TabsContent value="import" className="mt-4">
-            <ImportWizard />
-          </TabsContent>
-          <TabsContent value="audit" className="mt-4">
-            <AuditTab />
+          <TabsContent value="version" className="mt-4">
+            <VersionPanel />
           </TabsContent>
         </Tabs>
       </PageBody>

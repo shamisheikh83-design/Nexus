@@ -8,9 +8,10 @@ import {
   MessageSquarePlus,
   MoreHorizontal,
   ExternalLink,
-} from "lucide-react";
+} from "@/lib/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -255,8 +256,15 @@ function Cell({ col, t }: { col: string; t: TaskView }) {
   }
 }
 
-export function TaskCard({ t }: { t: TaskView }) {
+export interface Selection {
+  ids: Set<string>;
+  onToggle: (id: string) => void;
+  onToggleMany: (ids: string[], on: boolean) => void;
+}
+
+export function TaskCard({ t, selection }: { t: TaskView; selection?: Selection }) {
   const open = useOpenTask();
+  const picked = selection?.ids.has(t.id) ?? false;
   return (
     <div
       role="button"
@@ -268,10 +276,24 @@ export function TaskCard({ t }: { t: TaskView }) {
       className={cn(
         "card-surface block w-full cursor-pointer p-3.5 text-left",
         t.state === "Closed" && "opacity-80",
+        picked && "ring-2 ring-st-blue/60",
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+        {selection && (
+          <label
+            onClick={(e) => e.stopPropagation()}
+            className="-ml-2 -mt-2 flex size-11 shrink-0 cursor-pointer items-center justify-center"
+          >
+            <Checkbox
+              checked={picked}
+              onCheckedChange={() => selection.onToggle(t.id)}
+              aria-label={`Select ${t.task_code}`}
+              className="size-5"
+            />
+          </label>
+        )}
+        <div className="min-w-0 flex-1">
           <p className="meta font-medium">
             {t.task_code} · {t.category_name}
           </p>
@@ -317,6 +339,7 @@ export function TaskTable({
   emptyText,
   emptyAction,
   headerExtra,
+  selection,
 }: {
   rows: TaskView[] | undefined;
   loading: boolean;
@@ -327,6 +350,8 @@ export function TaskTable({
   emptyText?: string;
   emptyAction?: ReactNode;
   headerExtra?: ReactNode;
+  /** when given, rows can be ticked for bulk actions */
+  selection?: Selection;
 }) {
   const open = useOpenTask();
   const mobile = useIsMobile();
@@ -366,7 +391,7 @@ export function TaskTable({
       {mobile ? (
         <div className="space-y-2.5">
           {rows.map((t) => (
-            <TaskCard key={t.id} t={t} />
+            <TaskCard key={t.id} t={t} selection={selection} />
           ))}
         </div>
       ) : (
@@ -374,6 +399,26 @@ export function TaskTable({
           <table className="w-full min-w-[1180px] border-collapse text-[13px]">
             <thead>
               <tr className="border-b bg-card text-left text-[12px] font-medium text-slate">
+                {selection && (
+                  <th className="w-10 px-3" scope="col">
+                    <Checkbox
+                      aria-label="Select all tasks on this page"
+                      checked={
+                        rows.every((r) => selection.ids.has(r.id))
+                          ? true
+                          : rows.some((r) => selection.ids.has(r.id))
+                            ? "indeterminate"
+                            : false
+                      }
+                      onCheckedChange={(v) =>
+                        selection.onToggleMany(
+                          rows.map((r) => r.id),
+                          v === true,
+                        )
+                      }
+                    />
+                  </th>
+                )}
                 {cols.map((c) => (
                   <th
                     key={c.key}
@@ -432,8 +477,18 @@ export function TaskTable({
                   className={cn(
                     "group cursor-pointer border-b last:border-0 hover:bg-light-grey/70 focus-visible:bg-soft-blue focus-visible:outline-none",
                     t.state === "Closed" && "text-muted-foreground",
+                    selection?.ids.has(t.id) && "bg-soft-blue/60",
                   )}
                 >
+                  {selection && (
+                    <td className="px-3" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        aria-label={`Select ${t.task_code}`}
+                        checked={selection.ids.has(t.id)}
+                        onCheckedChange={() => selection.onToggle(t.id)}
+                      />
+                    </td>
+                  )}
                   {cols.map((c) => (
                     <td
                       key={c.key}

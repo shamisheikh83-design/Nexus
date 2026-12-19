@@ -17,8 +17,10 @@ import {
   Settings as SettingsIcon,
   BarChart3,
   FolderKanban,
+  Move,
   Zap,
-} from "lucide-react";
+  type IconComponent,
+} from "@/lib/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,13 +34,30 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCategoryCounts, useMyOverdue } from "@/lib/hooks";
 import { useInstall } from "@/lib/pwa";
-import { roleLabel } from "@/lib/types";
+import { accessLabel, canCreateTasks, roleLabel } from "@/lib/types";
+import { DOCKS, setDock, useAppearance, type Dock } from "@/lib/appearance";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useLookups, useSession } from "@/lib/session";
 import { getDB } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
 import { Avatar, CategoryIcon, Combobox, NexusMark } from "./bits";
 import { DarkModeSwitch } from "./Appearance";
+
+const DOCK_LABEL: Record<Dock, string> = {
+  left: "Left",
+  right: "Right",
+  top: "Top",
+  bottom: "Bottom",
+};
 
 const COLLAPSE_KEY = "ops.sidebar.collapsed";
 
@@ -227,13 +246,16 @@ function NavItem({
   label,
   badge,
   collapsed,
+  row,
   search,
 }: {
   to: string;
-  icon: typeof Bell;
+  icon: IconComponent;
   label: string;
   badge?: number;
   collapsed: boolean;
+  /** horizontal panel (docked top or bottom) */
+  row?: boolean;
   search?: Record<string, unknown>;
 }) {
   const loc = useLocation();
@@ -246,19 +268,80 @@ function NavItem({
       title={collapsed ? label : undefined}
       aria-label={label}
       className={cn(
-        "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-slate hover:bg-light-grey",
-        active && "bg-soft-blue text-navy",
-        collapsed && "justify-center px-0",
+        "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/60",
+        active && "bg-sidebar-accent text-sidebar-foreground",
+        collapsed && !row && "justify-center px-0",
+        row && "gap-2 px-3",
       )}
     >
-      <I className="size-[18px] shrink-0" strokeWidth={1.75} />
-      {!collapsed && <span className="flex-1 truncate">{label}</span>}
-      {!collapsed && !!badge && (
+      <I className="nav-icon size-[18px] shrink-0" strokeWidth={1.75} />
+      {(!collapsed || row) && <span className={cn(!row && "flex-1 truncate")}>{label}</span>}
+      {(!collapsed || row) && !!badge && (
         <span className="rounded-md bg-st-red/10 px-1.5 text-xs font-semibold text-st-red">
           {badge}
         </span>
       )}
     </Link>
+  );
+}
+
+/** Move the navigation panel to any side of the screen. */
+export function DockMenu({ className }: { className?: string }) {
+  const a = useAppearance();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Move navigation panel"
+          title="Move panel"
+          className={cn("size-8", className)}
+        >
+          <Move />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-44">
+        <DropdownMenuLabel>Dock panel</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={a.dock} onValueChange={(v) => setDock(v as Dock)}>
+          {DOCKS.map((d) => (
+            <DropdownMenuRadioItem key={d} value={d}>
+              {DOCK_LABEL[d]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function CategoryLinks({ onPick }: { onPick?: () => void }) {
+  const lk = useLookups();
+  const counts = useCategoryCounts();
+  const loc = useLocation();
+  return (
+    <ul className="space-y-0.5">
+      {lk.categories.map((c) => {
+        const active = loc.pathname === `/categories/${c.id}`;
+        return (
+          <li key={c.id}>
+            <Link
+              to="/categories/$id"
+              params={{ id: c.id }}
+              onClick={onPick}
+              className={cn(
+                "flex h-8 items-center gap-2 rounded-lg pl-3 pr-2.5 text-[13px] text-sidebar-foreground/80 hover:bg-sidebar-accent/60",
+                active && "bg-sidebar-accent font-medium text-sidebar-foreground",
+              )}
+            >
+              <CategoryIcon name={c.icon} color={c.color} size={20} />
+              <span className="flex-1 truncate">{c.name}</span>
+              <span className="tnum text-xs text-muted-foreground">{counts.data?.[c.id] ?? 0}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -270,18 +353,114 @@ function Sidebar({
   setCollapsed: (c: boolean) => void;
 }) {
   const { member, signOut, scope } = useSession();
-  const lk = useLookups();
   const act = useActions();
-  const counts = useCategoryCounts();
   const overdue = useMyOverdue();
-  const loc = useLocation();
+  const { dock } = useAppearance();
   const [catsOpen, setCatsOpen] = useState(true);
-  const canCreate = scope?.role !== "user";
+  const canCreate = canCreateTasks(scope);
   const { canInstall, install } = useInstall();
+  const row = dock === "top" || dock === "bottom";
+
+  if (row)
+    return (
+      <aside
+        className={cn(
+          "fixed inset-x-0 z-30 hidden h-14 items-center gap-1 bg-sidebar px-3 text-sidebar-foreground md:flex",
+          dock === "top"
+            ? "top-0 border-b border-sidebar-border"
+            : "bottom-0 border-t border-sidebar-border",
+        )}
+        aria-label="Primary"
+      >
+        <Logo small />
+        <nav
+          className="mx-2 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto"
+          aria-label="Main"
+        >
+          <NavItem to="/" icon={LayoutDashboard} label="Dashboard" collapsed={false} row />
+          <NavItem to="/tasks" icon={ListChecks} label="All Tasks" collapsed={false} row />
+          <NavItem
+            to="/my-tasks"
+            icon={CheckSquare}
+            label="My Tasks"
+            badge={overdue.data}
+            collapsed={false}
+            row
+          />
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-[13.5px] font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/60"
+              >
+                <FolderKanban className="nav-icon size-[18px]" strokeWidth={1.75} />
+                Categories
+                <ChevronDown className="size-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              side={dock === "top" ? "bottom" : "top"}
+              className="max-h-[70vh] w-64 overflow-y-auto bg-sidebar p-2"
+            >
+              <CategoryLinks />
+            </PopoverContent>
+          </Popover>
+          <NavItem to="/activity" icon={History} label="Activity" collapsed={false} row />
+          <NavItem to="/calendar" icon={CalendarDays} label="Calendar" collapsed={false} row />
+          <NavItem to="/reports" icon={BarChart3} label="Reports" collapsed={false} row />
+          <NavItem to="/settings" icon={SettingsIcon} label="Settings" collapsed={false} row />
+        </nav>
+        {canCreate && (
+          <Button onClick={() => act.newTask()} className="shrink-0">
+            <Plus />
+            New Task
+          </Button>
+        )}
+        {canInstall && (
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Install Nexus"
+            title="Install Nexus"
+            onClick={() => void install()}
+          >
+            <Download />
+          </Button>
+        )}
+        <DarkModeSwitch compact />
+        <DockMenu />
+        {member && (
+          <span
+            className="flex shrink-0 items-center gap-2 pl-1"
+            title={`${member.full_name} · ${roleLabel(member.role)}`}
+          >
+            <Avatar name={member.full_name} size={30} />
+            <span className="hidden max-w-28 truncate text-[13px] font-medium xl:block">
+              {member.full_name}
+            </span>
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Sign out"
+          title="Sign out"
+          onClick={signOut}
+          className="size-8"
+        >
+          <LogOut />
+        </Button>
+      </aside>
+    );
+
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-30 hidden flex-col border-r bg-card transition-[width] duration-150 md:flex",
+        "fixed inset-y-0 z-30 hidden flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-150 md:flex",
+        dock === "right"
+          ? "right-0 border-l border-sidebar-border"
+          : "left-0 border-r border-sidebar-border",
         collapsed ? "w-16" : "w-60",
       )}
       aria-label="Primary"
@@ -294,27 +473,33 @@ function Sidebar({
       >
         <Logo small={collapsed} />
         {!collapsed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Collapse sidebar"
-            onClick={() => setCollapsed(true)}
-            className="size-8"
-          >
-            <PanelLeftClose />
-          </Button>
+          <span className="flex items-center">
+            <DockMenu />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Collapse sidebar"
+              onClick={() => setCollapsed(true)}
+              className="size-8"
+            >
+              <PanelLeftClose />
+            </Button>
+          </span>
         )}
       </div>
       {collapsed && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Expand sidebar"
-          onClick={() => setCollapsed(false)}
-          className="mx-auto mb-1 size-8"
-        >
-          <PanelLeftOpen />
-        </Button>
+        <div className="mb-1 flex flex-col items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Expand sidebar"
+            onClick={() => setCollapsed(false)}
+            className="size-8"
+          >
+            <PanelLeftOpen />
+          </Button>
+          <DockMenu />
+        </div>
       )}
       <div className={cn("px-3 pb-2", collapsed && "px-2")}>
         {canCreate &&
@@ -352,38 +537,18 @@ function Sidebar({
               type="button"
               onClick={() => setCatsOpen((o) => !o)}
               aria-expanded={catsOpen}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-slate hover:bg-light-grey"
+              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-sidebar-foreground/80 hover:bg-sidebar-accent/60"
             >
-              <FolderKanban className="size-[18px]" strokeWidth={1.75} />
+              <FolderKanban className="nav-icon size-[18px]" strokeWidth={1.75} />
               <span className="flex-1 text-left">Categories</span>
               <ChevronDown
                 className={cn("size-4 transition-transform", !catsOpen && "-rotate-90")}
               />
             </button>
             {catsOpen && (
-              <ul className="mt-0.5 space-y-0.5">
-                {lk.categories.map((c) => {
-                  const active = loc.pathname === `/categories/${c.id}`;
-                  return (
-                    <li key={c.id}>
-                      <Link
-                        to="/categories/$id"
-                        params={{ id: c.id }}
-                        className={cn(
-                          "flex h-8 items-center gap-2 rounded-lg pl-3 pr-2.5 text-[13px] text-slate hover:bg-light-grey",
-                          active && "bg-soft-blue font-medium text-navy",
-                        )}
-                      >
-                        <CategoryIcon name={c.icon} color={c.color} size={20} />
-                        <span className="flex-1 truncate">{c.name}</span>
-                        <span className="tnum text-xs text-muted-foreground">
-                          {counts.data?.[c.id] ?? 0}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="mt-0.5">
+                <CategoryLinks />
+              </div>
             )}
           </div>
         )}
@@ -413,13 +578,15 @@ function Sidebar({
           )}
         </div>
       )}
-      <div className="border-t p-3">
+      <div className="border-t border-sidebar-border p-3">
         <div className={cn("flex items-center gap-2.5", collapsed && "flex-col")}>
           {member && <Avatar name={member.full_name} size={32} />}
           {!collapsed && member && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium">{member.full_name}</p>
-              <p className="meta">{roleLabel(member.role)}</p>
+              <p className="meta">
+                {roleLabel(member.role)} · {accessLabel(member.access)}
+              </p>
             </div>
           )}
           {collapsed && <DarkModeSwitch compact />}
@@ -434,7 +601,7 @@ function Sidebar({
             <LogOut />
           </Button>
         </div>
-        {!collapsed && <DarkModeSwitch className="mt-2.5 border-t pt-2.5" />}
+        {!collapsed && <DarkModeSwitch className="mt-2.5 border-t border-sidebar-border pt-2.5" />}
       </div>
     </aside>
   );
@@ -447,9 +614,9 @@ function MobileBar() {
   const { signOut, member, scope } = useSession();
   const lk = useLookups();
   const [more, setMore] = useState(false);
-  const canCreate = scope?.role !== "user";
+  const canCreate = canCreateTasks(scope);
   const { canInstall, install, iosHint } = useInstall();
-  const tab = (to: string, Icon: typeof Bell, label: string, exact = false) => {
+  const tab = (to: string, Icon: IconComponent, label: string, exact = false) => {
     const active = exact ? loc.pathname === to : loc.pathname.startsWith(to);
     return (
       <Link
@@ -473,7 +640,7 @@ function MobileBar() {
     <>
       <nav
         aria-label="Mobile"
-        className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex items-center border-t bg-sidebar pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {tab("/", LayoutDashboard, "Dashboard", true)}
         {tab("/tasks", ListChecks, "Tasks")}
@@ -528,7 +695,7 @@ function MobileBar() {
               ["/reports", BarChart3, "Reports"],
               ["/settings", SettingsIcon, "Settings"],
             ].map(([to, I, label]) => {
-              const Icon = I as typeof Bell;
+              const Icon = I as IconComponent;
               return (
                 <button
                   key={to as string}
@@ -600,10 +767,10 @@ function Shortcuts() {
       if (e.key === "/") {
         e.preventDefault();
         document.getElementById("global-search")?.focus();
-      } else if (scope && scope.role !== "user" && (e.key === "n" || e.key === "N")) {
+      } else if (canCreateTasks(scope) && (e.key === "n" || e.key === "N")) {
         e.preventDefault();
         act.newTask();
-      } else if (scope && scope.role !== "user" && (e.key === "q" || e.key === "Q")) {
+      } else if (canCreateTasks(scope) && (e.key === "q" || e.key === "Q")) {
         e.preventDefault();
         act.focusQuickAdd();
       }
@@ -616,6 +783,7 @@ function Shortcuts() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { ready, scope } = useSession();
+  const { dock } = useAppearance();
   const [collapsed, setCollapsedState] = useState(false);
   useEffect(() => setCollapsedState(window.localStorage.getItem(COLLAPSE_KEY) === "1"), []);
   const setCollapsed = (c: boolean) => {
@@ -637,7 +805,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div
         className={cn(
           "min-h-screen transition-[padding] duration-150",
-          collapsed ? "md:pl-16" : "md:pl-60",
+          dock === "left" && (collapsed ? "md:pl-16" : "md:pl-60"),
+          dock === "right" && (collapsed ? "md:pr-16" : "md:pr-60"),
+          dock === "top" && "md:pt-14",
+          dock === "bottom" && "md:pb-14",
         )}
       >
         {children}

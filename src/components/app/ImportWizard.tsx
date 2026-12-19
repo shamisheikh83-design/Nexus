@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Download, FileSpreadsheet, Upload } from "@/lib/icons";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import { useLookups, useSession } from "@/lib/session";
 import type { DB } from "@/lib/store";
 import type { ImportSummary } from "@/lib/types";
 import { Combobox } from "./bits";
+import { CollapsibleSection } from "./Section";
 
 const KINDS: { kind: LookupKind; field: TaskFieldKey; label: string }[] = [
   { kind: "category", field: "category", label: "Category" },
@@ -34,6 +35,52 @@ const KINDS: { kind: LookupKind; field: TaskFieldKey; label: string }[] = [
   { kind: "priority", field: "priority", label: "Priority" },
   { kind: "status", field: "status", label: "Status" },
 ];
+
+function ImportInstructions() {
+  const cols = TASK_FIELDS.map((f) => f.label).join(", ");
+  return (
+    <CollapsibleSection
+      id="import-instructions"
+      title="Import instructions"
+      hint="Read this first: how to prepare the workbook and what happens to it"
+    >
+      <ol className="list-decimal space-y-2 pl-5 text-[13.5px] text-slate">
+        <li>
+          <b className="text-navy">Prepare the file.</b> Use an Excel workbook (.xlsx or .xlsm; .xls
+          and .csv also work). Put the column names in the first row, one task per row. Macros are
+          ignored.
+        </li>
+        <li>
+          <b className="text-navy">Columns Nexus understands:</b> {cols}. Only Task is required.
+          Other names such as Title, Owner or Deadline are matched automatically, and you can fix
+          the match in the next step.
+        </li>
+        <li>
+          <b className="text-navy">Update history.</b> A second sheet with Task ID, Update Date and
+          Update columns is imported as the task's progress history.
+        </li>
+        <li>
+          <b className="text-navy">Map the values.</b> Categories, companies, people, priorities and
+          statuses in the file are matched to the ones in Setup. You can map each to an existing one
+          or create it.
+        </li>
+        <li>
+          <b className="text-navy">Preview before anything is saved.</b> The preview lists errors
+          and warnings per row. Nothing is written until you confirm on the preview step.
+        </li>
+        <li>
+          <b className="text-navy">Safe to repeat.</b> Existing Task IDs are never overwritten and
+          re-uploading the same file adds nothing. Large files are sent in batches, so if a batch
+          fails, upload the same file again to finish.
+        </li>
+        <li>
+          <b className="text-navy">Who can import:</b> Admins and Super Users only. Each import is
+          recorded in the Audit Log.
+        </li>
+      </ol>
+    </CollapsibleSection>
+  );
+}
 
 export function ImportWizard() {
   const { scope, backend } = useSession();
@@ -159,6 +206,7 @@ export function ImportWizard() {
 
   return (
     <div className="space-y-4">
+      <ImportInstructions />
       <ol
         className="flex flex-wrap gap-2 text-[12px] font-medium text-slate"
         aria-label="Import steps"

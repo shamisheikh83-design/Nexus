@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/lib/icons";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/dashboardLayout";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMemo, useState, type ReactNode } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "@/lib/icons";
 import type { DashFilters } from "@/lib/queries";
 import { BANDS, type BandKey, type Group } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,7 @@ function DashFilterBar({ s, set }: { s: DashSearch; set: (p: Partial<DashSearch>
   const [open, setOpen] = useState(false);
   const active = Object.values(s).filter(Boolean).length;
   return (
-    <div className="sticky top-14 z-10 -mx-4 border-b bg-background/95 px-4 py-2.5 backdrop-blur md:-mx-6 md:px-6 max-md:static">
+    <div className="sticky top-[calc(var(--dock-t,0px)+3.5rem)] z-10 -mx-4 border-b bg-background/95 px-4 py-2.5 backdrop-blur md:-mx-6 md:px-6 max-md:static">
       {mobile && (
         <Button
           variant="outline"

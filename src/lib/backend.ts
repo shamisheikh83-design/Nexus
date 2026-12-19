@@ -12,6 +12,10 @@ export type BackendMode = "local" | "supabase";
  * `backend-supabase.ts` talks to the Postgres schema in docs/database/schema.sql. Both enforce
  * the same rules and throw `RuleError` with a message that is safe to show to the user.
  */
+export interface BulkResult {
+  done: number;
+  failed: { id: string; reason: string }[];
+}
 export interface Backend {
   mode: BackendMode;
   lookups(): Promise<Lookups>;
@@ -37,6 +41,9 @@ export interface Backend {
   addProgress(scope: Scope, id: string, note: string): Promise<void>;
   reopenTask(scope: Scope, id: string): Promise<TaskView>;
   softDeleteTask(scope: Scope, id: string): Promise<void>;
+  /** Several tasks at once. Tasks that can't be changed are reported, the rest still go through. */
+  bulkMoveCategory(scope: Scope, ids: string[], categoryId: string): Promise<BulkResult>;
+  bulkDelete(scope: Scope, ids: string[]): Promise<BulkResult>;
 
   saveLookup(scope: Scope, table: LookupTable, row: Record<string, unknown>): Promise<void>;
   deleteLookup(scope: Scope, table: Exclude<LookupTable, "members">, id: string): Promise<void>;

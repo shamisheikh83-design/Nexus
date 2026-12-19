@@ -7,7 +7,7 @@ import {
   RotateCcw,
   Trash2,
   Upload,
-} from "lucide-react";
+} from "@/lib/icons";
 import { Link } from "@tanstack/react-router";
 import { fmtDateTime } from "@/lib/dates";
 import type { FeedItem } from "@/lib/store";

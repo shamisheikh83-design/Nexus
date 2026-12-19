@@ -1,4 +1,4 @@
-import { Columns3, Rows3, Search, SlidersHorizontal, X } from "lucide-react";
+import { Columns3, Rows3, Search, SlidersHorizontal, X } from "@/lib/icons";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";

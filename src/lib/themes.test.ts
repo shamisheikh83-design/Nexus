@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DARK_THEMES, LIGHT_THEMES, THEMES, contrast, palette, themeCss } from "./themes";
+import {
+  BACKGROUNDS,
+  DARK_THEMES,
+  LIGHT_THEMES,
+  THEMES,
+  backgroundColor,
+  contrast,
+  palette,
+  themeCss,
+} from "./themes";
 
 describe("themes", () => {
   it("has the default plus 15 light and 5 dark themes, all with unique ids and names", () => {
@@ -20,6 +29,12 @@ describe("themes", () => {
     const dark = new Set(DARK_THEMES.map((t) => palette(t).bg));
     expect(light.size).toBe(LIGHT_THEMES.length);
     expect(dark.size).toBe(DARK_THEMES.length);
+  });
+
+  it("offers 12 distinct background palettes in light and dark", () => {
+    expect(BACKGROUNDS).toHaveLength(12);
+    for (const mode of ["light", "dark"] as const)
+      expect(new Set(BACKGROUNDS.map((b) => backgroundColor(b, mode))).size).toBe(12);
   });
 
   describe.each(THEMES.map((t) => [t.label, t] as const))("%s", (_label, t) => {
@@ -46,6 +61,24 @@ describe("themes", () => {
       expect(contrast(p.primaryFg, p.primary), "button label").toBeGreaterThanOrEqual(4.5);
       expect(contrast(p.primary, p.bg), "button against page").toBeGreaterThanOrEqual(3);
       expect(contrast(p.ring, p.bg), "focus ring").toBeGreaterThanOrEqual(3);
+    });
+    it("themes the navigation panel with readable text and a visible selected item", () => {
+      expect(contrast(p.navy, p.side), "text on panel").toBeGreaterThanOrEqual(7);
+      expect(contrast(p.slate, p.side), "secondary text on panel").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.navy, p.sideAccent), "selected item").toBeGreaterThanOrEqual(4.5);
+      expect(contrast(p.slate, p.sideAccent), "secondary on selected").toBeGreaterThanOrEqual(4.5);
+      expect(p.side).not.toBe(p.bg);
+      expect(contrast(p.sideAccent, p.side), "selected item visible").toBeGreaterThan(1.12);
+    });
+    it("stays readable on every page background palette for its mode", () => {
+      for (const b of BACKGROUNDS) {
+        const bg = backgroundColor(b, t.mode);
+        expect(contrast(p.navy, bg), `${b.id}: text`).toBeGreaterThanOrEqual(7);
+        expect(contrast(p.slate, bg), `${b.id}: secondary text`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(p.primary, bg), `${b.id}: button`).toBeGreaterThanOrEqual(3);
+        expect(contrast(p.ring, bg), `${b.id}: focus ring`).toBeGreaterThanOrEqual(3);
+        expect(bg, `${b.id}: card stands out`).not.toBe(p.surface);
+      }
     });
     it("keeps surfaces distinguishable from the page", () => {
       expect(p.bg).not.toBe(p.surface);

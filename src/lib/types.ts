@@ -1,14 +1,47 @@
-/** Permission tier. The app and the database decide what someone may do from this. */
-export type Role = "admin" | "manager" | "user";
-/** The job role chosen for a team member. Each maps to a permission tier (see `roleTier`). */
-export type MemberRole =
-  "admin" | "manager" | "executive" | "assistant_manager" | "intern" | "user";
-export const MEMBER_ROLES: { value: MemberRole; label: string; tier: Role; hint: string }[] = [
+/**
+ * Two separate role systems:
+ *  - App Control role (`AccessRole`): what someone may do in the app: Super User, Admin, Member or Guest.
+ *  - Functional role (`MemberRole`): the job someone does: Director, Manager, Executive, ... It decides what a
+ *    Member can do (managers-and-above see every task and can create and assign; interns and users work on their own).
+ * `effectiveTier` combines the two into the `Role` tier that the screens and the database rules use.
+ */
+export type AccessRole = "super_user" | "admin" | "member" | "guest";
+export const ACCESS_ROLES: { value: AccessRole; label: string; hint: string }[] = [
+  {
+    value: "super_user",
+    label: "Super User",
+    hint: "Everything, and the only one who can appoint Admins and Super Users",
+  },
   {
     value: "admin",
     label: "Admin",
-    tier: "admin",
-    hint: "Everything, including Settings, import and delete",
+    hint: "Settings, import, delete and team members; works at the top permission level",
+  },
+  {
+    value: "member",
+    label: "Member",
+    hint: "Works within their functional role (Director, Manager, ... or Intern)",
+  },
+  {
+    value: "guest",
+    label: "Guest",
+    hint: "Read-only: sees only tasks assigned to them and cannot change anything",
+  },
+];
+export const accessLabel = (a: AccessRole | string | undefined) =>
+  ACCESS_ROLES.find((x) => x.value === a)?.label ?? "Member";
+
+/** Permission tier. The app and the database decide what someone may do from this. */
+export type Role = "admin" | "manager" | "user" | "guest";
+/** The job role chosen for a team member. Each maps to a permission tier for Members (see `roleTier`). */
+export type MemberRole =
+  "director" | "manager" | "executive" | "assistant_manager" | "intern" | "user";
+export const MEMBER_ROLES: { value: MemberRole; label: string; tier: Role; hint: string }[] = [
+  {
+    value: "director",
+    label: "Director",
+    tier: "manager",
+    hint: "Sees all tasks; creates, assigns and updates",
   },
   {
     value: "manager",
@@ -45,6 +78,16 @@ export const roleLabel = (r: MemberRole | string) =>
   MEMBER_ROLES.find((x) => x.value === r)?.label ?? String(r);
 export const roleTier = (r: MemberRole | string): Role =>
   MEMBER_ROLES.find((x) => x.value === r)?.tier ?? "user";
+/** The permission tier someone works at, from their App Control role and functional role. Mirrors `public.my_tier()`. */
+export const effectiveTier = (
+  access: AccessRole | string | undefined,
+  role: MemberRole | string,
+): Role =>
+  access === "super_user" || access === "admin"
+    ? "admin"
+    : access === "guest"
+      ? "guest"
+      : roleTier(role);
 export type Group = "Ehtisham" | "Sir Munir" | "Others";
 export type Flag = "Closed" | "Set Due Date" | "Overdue" | "Due This Week" | "On Track";
 export type BandKey = "0-7" | "8-30" | "31-60" | "61-90" | "90+";
@@ -107,6 +150,8 @@ export interface Member {
   email: string | null;
   user_id: string | null;
   role: MemberRole;
+  /** App Control role */
+  access: AccessRole;
   responsibility_group: Group;
   is_active: boolean;
 }
@@ -267,6 +312,14 @@ export type SortKey =
   | "raised";
 
 export interface Scope {
+  /** permission tier (from App Control role + functional role) */
   role: Role;
+  /** App Control role */
+  access: AccessRole;
   memberId: string;
 }
+export const canCreateTasks = (s: Scope | null | undefined) =>
+  !!s && (s.role === "admin" || s.role === "manager");
+/** Sees every task (not just their own). */
+export const seesAllTasks = canCreateTasks;
+export const isAdminTier = (s: Scope | null | undefined) => !!s && s.role === "admin";

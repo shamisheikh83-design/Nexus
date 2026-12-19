@@ -577,6 +577,7 @@ export function commitImport(scope: Scope, plan: ImportPlan, fileName: string): 
           email: null,
           user_id: null,
           role: "user",
+          access: "member",
           responsibility_group: "Others" as Group,
           is_active: true,
         });

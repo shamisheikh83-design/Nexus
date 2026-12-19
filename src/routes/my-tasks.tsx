@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "@/lib/icons";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,7 @@ import { fmtDate } from "@/lib/dates";
 import { useMyTasks } from "@/lib/hooks";
 import { MY_GROUPS, type MyGroupKey } from "@/lib/queries";
 import { useSession } from "@/lib/session";
-import type { TaskView } from "@/lib/types";
+import { canCreateTasks, type TaskView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/my-tasks")({
@@ -83,7 +83,7 @@ function MyTasks() {
   const q = useMyTasks({});
   const act = useActions();
   const [closed, setClosed] = useState<Record<string, boolean>>({ completed: true });
-  const canCreate = scope?.role !== "user";
+  const canCreate = canCreateTasks(scope);
   const data = q.data;
   const total = data ? Object.values(data).reduce((a, g) => a + g.length, 0) : 0;
   if (!member)

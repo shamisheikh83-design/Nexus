@@ -11,7 +11,7 @@ import {
   X,
   CalendarDays,
   type LucideIcon,
-} from "lucide-react";
+} from "@/lib/icons";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
