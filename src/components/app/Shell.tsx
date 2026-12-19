@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
 import { Avatar, CategoryIcon, Combobox, NexusMark } from "./bits";
 import { DarkModeSwitch } from "./Appearance";
+import { LoginLayout } from "./LoginScreens";
 
 const DOCK_LABEL: Record<Dock, string> = {
   left: "Left",
@@ -74,7 +75,7 @@ function LocalSignIn() {
   const { signIn } = useSession();
   const people = getDB().members.filter((m) => m.is_active && m.user_id);
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
+    <LoginLayout>
       <div className="card-surface w-full max-w-sm space-y-5 p-6">
         <Logo />
         <div>
@@ -104,7 +105,7 @@ function LocalSignIn() {
           ))}
         </ul>
       </div>
-    </main>
+    </LoginLayout>
   );
 }
 
@@ -130,7 +131,7 @@ function SupabaseSignIn() {
   // Signed in, but no team member is linked to this login yet
   if (authEmail !== null)
     return (
-      <main className="flex min-h-screen items-center justify-center px-4">
+      <LoginLayout>
         <div className="card-surface w-full max-w-sm space-y-4 p-6">
           <Logo />
           <h1 className="page-title">Almost there</h1>
@@ -176,10 +177,10 @@ function SupabaseSignIn() {
             Sign out
           </Button>
         </div>
-      </main>
+      </LoginLayout>
     );
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
+    <LoginLayout>
       <form onSubmit={submit} className="card-surface w-full max-w-sm space-y-4 p-6">
         <Logo />
         <h1 className="page-title">{creating ? "Create account" : "Sign in"}</h1>
@@ -231,7 +232,7 @@ function SupabaseSignIn() {
           {creating ? "I already have an account" : "First time? Create an account"}
         </button>
       </form>
-    </main>
+    </LoginLayout>
   );
 }
 

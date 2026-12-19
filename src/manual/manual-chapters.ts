@@ -467,7 +467,7 @@ export const MANUAL: Chapter[] = [
       { k: "fig", id: "m-appearance" },
       {
         k: "p",
-        t: "At the top is a **Preview**: a small copy of the app that follows every choice. Below it are five sections that work like an accordion: opening one closes the others.",
+        t: "At the top is a **Preview**: a small copy of the app that follows every choice. Below it are six sections that work like an accordion: opening one closes the others.",
       },
       { k: "h", t: "Themes and dark mode" },
       {
@@ -489,6 +489,12 @@ export const MANUAL: Chapter[] = [
         t: "Seven packs restyle every icon: **Windows 11** (the default, Microsoft's Fluent icons), **macOS**, **Glass**, **Linux**, **Fedora**, **CentOS** and **Classic**. They use open-licensed icon sets in each system's style; no operating-system artwork or logos are included.",
       },
       { k: "fig", id: "m-appearance-icons" },
+      { k: "h", t: "Login screen" },
+      {
+        k: "p",
+        t: "Pick one of five sign-in screens, each with the Nexus icon and a short tour of what the app does: **Classic** (calm card with a one-line summary), **Split Showcase** (brand panel beside the form), **Dashboard Preview** (a sample dashboard beside the form), **Focus Night** (dark, with a tile for every part of the app) and **Workflow Journey** (company, project, task, subtasks, done). **Preview full size** shows a design before you choose it. The choice applies before you sign in, on this device.",
+      },
+      { k: "fig", id: "m-appearance-login" },
       { k: "h", t: "Dashboard cards" },
       {
         k: "p",

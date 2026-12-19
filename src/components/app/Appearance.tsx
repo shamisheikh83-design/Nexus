@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import {
   BarChart3,
   CalendarDays,
@@ -21,9 +22,11 @@ import {
   setBackground,
   setDock,
   setIconPack,
+  setLogin,
   toggleDarkMode,
   useAppearance,
   type Dock,
+  type LoginId,
 } from "@/lib/appearance";
 import { DEFAULT_STYLE, isStyle } from "@/lib/dashboardLayout";
 import { usePrefs } from "@/lib/session";
@@ -38,6 +41,14 @@ import {
 } from "@/lib/themes";
 import { tone } from "./bits";
 import { CollapsibleSection, SectionGroup } from "./Section";
+import { LOGIN_SCREENS, LoginLayout } from "./LoginScreens";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { CardStylePicker } from "./DashboardGrid";
 
@@ -171,6 +182,100 @@ function ThemeGrid({
         })}
       </div>
     </div>
+  );
+}
+
+/** A stand-in for the sign-in form, so the designs can be shown without a real form. */
+function StubCard() {
+  return (
+    <div className="card-surface w-full max-w-sm space-y-3 p-6" aria-hidden>
+      <div className="h-6 w-24 rounded bg-light-grey" />
+      <div className="h-9 rounded-md border" />
+      <div className="h-9 rounded-md border" />
+      <div className="h-10 rounded-md bg-primary" />
+    </div>
+  );
+}
+/** The real design, drawn small. */
+function LoginThumb({ id }: { id: LoginId }) {
+  return (
+    <div
+      className="relative aspect-[16/10] overflow-hidden rounded-md border bg-background"
+      aria-hidden
+    >
+      <div className="pointer-events-none absolute left-0 top-0 h-[400%] w-[400%] origin-top-left scale-[.25]">
+        <LoginLayout variant={id} contained>
+          <StubCard />
+        </LoginLayout>
+      </div>
+    </div>
+  );
+}
+function LoginPicker() {
+  const a = useAppearance();
+  const [view, setView] = useState<LoginId | null>(null);
+  return (
+    <>
+      <div
+        role="radiogroup"
+        aria-label="Login screen"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {LOGIN_SCREENS.map((l) => {
+          const on = a.login === l.id;
+          return (
+            <div
+              key={l.id}
+              className={cn(
+                "flex flex-col rounded-lg border p-2",
+                on ? "border-st-blue ring-2 ring-st-blue/40" : "border-border",
+              )}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={l.label}
+                onClick={() => setLogin(l.id)}
+                className="rounded-md text-left hover:bg-light-grey/60"
+              >
+                <LoginThumb id={l.id} />
+                <span className="mt-2 flex items-center justify-between px-0.5 text-[13.5px] font-semibold">
+                  {l.label}
+                  {on && <Check className="size-4 text-st-blue" aria-label="In use" />}
+                </span>
+                <span className="meta block px-0.5 pb-1">{l.purpose}</span>
+              </button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-auto max-md:min-h-11"
+                onClick={() => setView(l.id)}
+              >
+                Preview full size
+              </Button>
+            </div>
+          );
+        })}
+      </div>
+      <Dialog open={!!view} onOpenChange={(o) => !o && setView(null)}>
+        <DialogContent className="h-[88vh] max-w-6xl grid-rows-[auto_1fr] gap-3 p-4">
+          <DialogHeader>
+            <DialogTitle>{LOGIN_SCREENS.find((l) => l.id === view)?.label}</DialogTitle>
+            <DialogDescription>
+              How the sign-in screen looks with this design (the form is a stand-in).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="min-h-0 overflow-auto rounded-lg border">
+            {view && (
+              <LoginLayout variant={view} contained>
+                <StubCard />
+              </LoginLayout>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -503,6 +608,13 @@ export function AppearancePanel() {
           hint="Restyle every icon in the app. Packs use open-licensed icon sets in each system's style."
         >
           <IconPackPicker />
+        </CollapsibleSection>
+        <CollapsibleSection
+          id="ap-login"
+          title="Login screen"
+          hint="Five designs for the sign-in screen. The one you pick is what this device shows before anyone signs in."
+        >
+          <LoginPicker />
         </CollapsibleSection>
         <CollapsibleSection
           id="ap-cards"

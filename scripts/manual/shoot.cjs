@@ -889,6 +889,15 @@ fig("m-appearance-bg", "Appearance: background colours", {
     ],
   ],
 });
+fig("m-appearance-login", "Appearance: the five login screens", {
+  prep: chain(openAppearance("ap-login")),
+  callouts: [
+    [
+      "Five sign-in designs; **Preview full size** shows one before you choose",
+      R.role("radiogroup", "Login screen"),
+    ],
+  ],
+});
 fig("m-appearance-dock", "Appearance: navigation panel position", {
   prep: chain(openAppearance("ap-dock")),
   callouts: [

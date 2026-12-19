@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DOCKS, normalize } from "./appearance";
+import { DOCKS, LOGIN_IDS, normalize } from "./appearance";
+import { CONCEPTS, LOGIN_SCREENS } from "@/components/app/LoginScreens";
 import { ICON_PACKS, iconPackById } from "./iconPacks";
 
 describe("appearance settings", () => {
@@ -11,6 +12,7 @@ describe("appearance settings", () => {
       icons: "windows",
       bg: "theme",
       dock: "left",
+      login: "classic",
     });
     const bad = normalize({
       mode: "x",
@@ -22,6 +24,15 @@ describe("appearance settings", () => {
     expect(bad.icons).toBe("windows");
     expect(bad.bg).toBe("theme");
     expect(bad.dock).toBe("left");
+    expect(bad.login).toBe("classic");
+  });
+  it("keeps a valid login screen and offers five distinct designs covering every id", () => {
+    expect(normalize({ login: "night" } as never).login).toBe("night");
+    expect(normalize({ login: "zzz" } as never).login).toBe("classic");
+    expect(LOGIN_SCREENS).toHaveLength(5);
+    expect(LOGIN_SCREENS.map((l) => l.id).sort()).toEqual([...LOGIN_IDS].sort());
+    expect(new Set(LOGIN_SCREENS.map((l) => l.purpose)).size).toBe(5);
+    expect(CONCEPTS.length).toBeGreaterThanOrEqual(8);
   });
   it("keeps valid choices", () => {
     const a = normalize({

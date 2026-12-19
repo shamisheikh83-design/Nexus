@@ -635,7 +635,7 @@ export const FIGURES: Record<string, Figure> = {
     file: "m-appearance-themes.jpg",
     alt: "Appearance: themes",
     w: 1440,
-    h: 1881,
+    h: 1964,
     callouts: [
       {
         n: 1,
@@ -660,7 +660,7 @@ export const FIGURES: Record<string, Figure> = {
     file: "m-appearance-icons.jpg",
     alt: "Appearance: icon packs, background colours and panel position",
     w: 1440,
-    h: 1198,
+    h: 1280,
     callouts: [
       {
         n: 1,
@@ -678,6 +678,19 @@ export const FIGURES: Record<string, Figure> = {
       {
         n: 1,
         label: 'Twelve palettes for the page behind the cards; "Theme default" resets',
+      },
+    ],
+  },
+  "m-appearance-login": {
+    id: "m-appearance-login",
+    file: "m-appearance-login.jpg",
+    alt: "Appearance: the five login screens",
+    w: 1440,
+    h: 900,
+    callouts: [
+      {
+        n: 1,
+        label: "Five sign-in designs; **Preview full size** shows one before you choose",
       },
     ],
   },

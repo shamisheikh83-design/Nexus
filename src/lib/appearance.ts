@@ -27,6 +27,9 @@ export const ICON_PACK_IDS: IconPackId[] = [
   "classic",
 ];
 /** Where the navigation panel sits. */
+/** The design of the sign-in screen (chosen in Settings, Appearance; saved on this device). */
+export type LoginId = "classic" | "split" | "preview" | "night" | "journey";
+export const LOGIN_IDS: LoginId[] = ["classic", "split", "preview", "night", "journey"];
 export type Dock = "left" | "right" | "top" | "bottom";
 export const DOCKS: Dock[] = ["left", "right", "top", "bottom"];
 export interface Appearance {
@@ -39,6 +42,8 @@ export interface Appearance {
   bg: string;
   /** side of the screen the navigation panel is docked to */
   dock: Dock;
+  /** design of the sign-in screen */
+  login: LoginId;
 }
 export const APPEARANCE_KEY = "nx.appearance";
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -48,6 +53,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   icons: "windows",
   bg: "theme",
   dock: "left",
+  login: "classic",
 };
 
 /** Runs in <head> before the app: keep it tiny and dependency free. */
@@ -70,6 +76,7 @@ export function normalize(raw: Partial<Appearance> | null | undefined): Appearan
         ? raw.bg
         : "theme",
     dock: DOCKS.includes(raw?.dock as Dock) ? (raw!.dock as Dock) : "left",
+    login: LOGIN_IDS.includes(raw?.login as LoginId) ? (raw!.login as LoginId) : "classic",
   };
 }
 
@@ -145,6 +152,7 @@ export const subscribeAppearance = (l: () => void) => (listeners.add(l), () => l
 export const setIconPack = (icons: IconPackId) => setAppearance({ icons });
 export const setBackground = (bg: string) => setAppearance({ bg });
 export const setDock = (dock: Dock) => setAppearance({ dock });
+export const setLogin = (login: LoginId) => setAppearance({ login });
 
 export function useAppearance() {
   const a = useSyncExternalStore(

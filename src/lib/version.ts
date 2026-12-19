@@ -1,6 +1,6 @@
 /** Product version and release notes. Bump APP_VERSION with each release; build facts are injected at build time. */
 export const APP_NAME = "Nexus";
-export const APP_VERSION = "1.9.0";
+export const APP_VERSION = "1.10.0";
 export const BUILD_TIME = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";
 export const BUILD_SHA = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
 export const BUILD_NUMBER = typeof __BUILD_NUMBER__ === "string" ? __BUILD_NUMBER__ : "0";
@@ -12,6 +12,14 @@ export interface Release {
   notes: string[];
 }
 export const RELEASES: Release[] = [
+  {
+    version: "1.10.0",
+    date: "2026-12-20",
+    notes: [
+      "Five Login screens (Classic, Split Showcase, Dashboard Preview, Focus Night, Workflow Journey), each with the Nexus icon and every part of the app explained",
+      "Choose one in Settings, Appearance, Login screen; it is used before sign-in on this device",
+    ],
+  },
   {
     version: "1.9.0",
     date: "2026-12-20",
