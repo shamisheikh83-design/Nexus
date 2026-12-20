@@ -41,6 +41,7 @@ import {
   Folder20Regular,
   FolderArrowRight20Regular,
   FullScreenMaximize20Regular,
+  FullScreenMinimize20Regular,
   Grid20Regular,
   History20Regular,
   Info20Regular,
@@ -78,6 +79,7 @@ import {
   ArrowSquareOut as PhArrowSquareOut,
   ArrowUp as PhArrowUp,
   ArrowsLeftRight as PhArrowsLeftRight,
+  ArrowsIn as PhArrowsIn,
   ArrowsOut as PhArrowsOut,
   ArrowsOutCardinal as PhArrowsOutCardinal,
   Bell as PhBell,
@@ -256,6 +258,10 @@ export const ListChecks = make(
   "ListChecks",
 );
 export const LogOut = make(G(Lu.LogOut, SignOut20Regular, PhSignOut), "LogOut");
+export const Minimize2 = make(
+  G(Lu.Minimize2, FullScreenMinimize20Regular, PhArrowsIn),
+  "Minimize2",
+);
 export const Maximize2 = make(
   G(Lu.Maximize2, FullScreenMaximize20Regular, PhArrowsOut),
   "Maximize2",

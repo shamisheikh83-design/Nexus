@@ -492,7 +492,12 @@ export const MANUAL: Chapter[] = [
       { k: "h", t: "Login screen" },
       {
         k: "p",
-        t: "Pick one of five sign-in screens, each with the Nexus icon and a short tour of what the app does: **Classic** (calm card with a one-line summary), **Split Showcase** (brand panel beside the form), **Dashboard Preview** (a sample dashboard beside the form), **Focus Night** (dark, with a tile for every part of the app) and **Workflow Journey** (company, project, task, subtasks, done). **Preview full size** shows a design before you choose it. The choice applies before you sign in, on this device.",
+        t: "Pick one of ten sign-in screens, each with the Nexus icon and a short tour of what the app does: **Classic** (calm card with a one-line summary), **Split Showcase** (brand panel beside the form), **Dashboard Preview** (a sample dashboard beside the form), **Focus Night** (dark, with a tile for every part of the app) **Workflow Journey** (company, project, task, subtasks, done), **Executive Navy** (formal brief with headline figures), **Aurora Glass** (soft colour and a frosted card), **Bento Board** (a tile for every idea), **Team Spotlight** (member cards) and **Guided Tour** (click any idea to read about it). **Preview full size** shows a design before you choose it. **Scale and screen ratio** sets how the screen is sized: **Fit to screen (100%)** shows it at normal size and scrolls if the window is small, **Fit to scale** scales the whole design to any window or screen shape with no scrolling. The choices apply before you sign in, on this device.",
+      },
+      { k: "h", t: "Full screen" },
+      {
+        k: "p",
+        t: "The **Full screen** switch sits next to **Dark mode** (navigation panel, menu and Settings, Appearance) and in the corner of the sign-in screen. Press **Esc** to leave. It is hidden on browsers that cannot go full screen, such as iPhone Safari.",
       },
       { k: "fig", id: "m-appearance-login" },
       { k: "h", t: "Dashboard cards" },

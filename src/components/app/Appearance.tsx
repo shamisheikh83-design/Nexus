@@ -23,10 +23,12 @@ import {
   setDock,
   setIconPack,
   setLogin,
+  setLoginFit,
   toggleDarkMode,
   useAppearance,
   type Dock,
   type LoginId,
+  type LoginFit,
 } from "@/lib/appearance";
 import { DEFAULT_STYLE, isStyle } from "@/lib/dashboardLayout";
 import { usePrefs } from "@/lib/session";
@@ -50,6 +52,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { FullscreenSwitch } from "./Fullscreen";
 import { CardStylePicker } from "./DashboardGrid";
 
 /** Dark mode on/off. `compact` is an icon-only button for the collapsed sidebar. */
@@ -216,6 +219,51 @@ function LoginPicker() {
   const [view, setView] = useState<LoginId | null>(null);
   return (
     <>
+      <div className="mb-4">
+        <p className="mb-1.5 text-[13.5px] font-semibold">Scale and screen ratio</p>
+        <div
+          role="radiogroup"
+          aria-label="Login screen fit"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        >
+          {(
+            [
+              [
+                "actual",
+                "Fit to screen (100%)",
+                "Normal size at 100% zoom, filling the screen. Scrolls if the window is small.",
+              ],
+              [
+                "scale",
+                "Fit to scale",
+                "Scales the whole design up or down to fit any window or screen ratio, with no scrolling.",
+              ],
+            ] as [LoginFit, string, string][]
+          ).map(([id, t, d]) => {
+            const on = a.loginFit === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={t}
+                onClick={() => setLoginFit(id)}
+                className={cn(
+                  "flex min-h-11 flex-col rounded-lg border p-2.5 text-left hover:bg-light-grey/60",
+                  on ? "border-st-blue ring-2 ring-st-blue/40" : "border-border",
+                )}
+              >
+                <span className="flex items-center justify-between text-[13.5px] font-semibold">
+                  {t}
+                  {on && <Check className="size-4 text-st-blue" aria-label="In use" />}
+                </span>
+                <span className="meta">{d}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div
         role="radiogroup"
         aria-label="Login screen"
@@ -268,7 +316,7 @@ function LoginPicker() {
           </DialogHeader>
           <div className="min-h-0 overflow-auto rounded-lg border">
             {view && (
-              <LoginLayout variant={view} contained>
+              <LoginLayout variant={view} contained fit={a.loginFit}>
                 <StubCard />
               </LoginLayout>
             )}
@@ -560,6 +608,7 @@ export function AppearancePanel() {
           <div className="space-y-5">
             <div>
               <DarkModeSwitch className="text-[14px]" />
+              <FullscreenSwitch className="text-[14px]" />
               <p className="meta mt-1">
                 Dark mode uses your chosen dark theme; switching it off returns to your chosen light
                 theme. You can also flip it from the navigation panel, next to your name.
@@ -612,7 +661,7 @@ export function AppearancePanel() {
         <CollapsibleSection
           id="ap-login"
           title="Login screen"
-          hint="Five designs for the sign-in screen. The one you pick is what this device shows before anyone signs in."
+          hint="Ten designs for the sign-in screen, and how they fit the screen. What you pick is shown on this device before anyone signs in."
         >
           <LoginPicker />
         </CollapsibleSection>

@@ -1,6 +1,6 @@
 /** Product version and release notes. Bump APP_VERSION with each release; build facts are injected at build time. */
 export const APP_NAME = "Nexus";
-export const APP_VERSION = "1.10.0";
+export const APP_VERSION = "1.11.0";
 export const BUILD_TIME = typeof __BUILD_TIME__ === "string" ? __BUILD_TIME__ : "";
 export const BUILD_SHA = typeof __BUILD_SHA__ === "string" ? __BUILD_SHA__ : "dev";
 export const BUILD_NUMBER = typeof __BUILD_NUMBER__ === "string" ? __BUILD_NUMBER__ : "0";
@@ -12,6 +12,15 @@ export interface Release {
   notes: string[];
 }
 export const RELEASES: Release[] = [
+  {
+    version: "1.11.0",
+    date: "2026-12-20",
+    notes: [
+      "Five more Login screens: Executive Navy, Aurora Glass, Bento Board, Team Spotlight and Guided Tour (ten in all)",
+      "Scale and screen ratio for the Login screens: Fit to screen (100%) or Fit to scale, which fits the whole design to any window with no scrolling",
+      "Full screen switch next to the Dark mode switch, in the navigation panel, Settings and on the sign-in screen",
+    ],
+  },
   {
     version: "1.10.0",
     date: "2026-12-20",

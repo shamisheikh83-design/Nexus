@@ -28,8 +28,32 @@ export const ICON_PACK_IDS: IconPackId[] = [
 ];
 /** Where the navigation panel sits. */
 /** The design of the sign-in screen (chosen in Settings, Appearance; saved on this device). */
-export type LoginId = "classic" | "split" | "preview" | "night" | "journey";
-export const LOGIN_IDS: LoginId[] = ["classic", "split", "preview", "night", "journey"];
+export type LoginId =
+  | "classic"
+  | "split"
+  | "preview"
+  | "night"
+  | "journey"
+  | "executive"
+  | "aurora"
+  | "bento"
+  | "team"
+  | "tour";
+export const LOGIN_IDS: LoginId[] = [
+  "classic",
+  "split",
+  "preview",
+  "night",
+  "journey",
+  "executive",
+  "aurora",
+  "bento",
+  "team",
+  "tour",
+];
+/** "actual": normal size (100% zoom) filling the screen, scrolling if needed. "scale": the whole design is scaled to fit the window, never scrolling. */
+export type LoginFit = "actual" | "scale";
+export const LOGIN_FITS: LoginFit[] = ["actual", "scale"];
 export type Dock = "left" | "right" | "top" | "bottom";
 export const DOCKS: Dock[] = ["left", "right", "top", "bottom"];
 export interface Appearance {
@@ -44,6 +68,8 @@ export interface Appearance {
   dock: Dock;
   /** design of the sign-in screen */
   login: LoginId;
+  /** how the sign-in design is sized on the screen */
+  loginFit: LoginFit;
 }
 export const APPEARANCE_KEY = "nx.appearance";
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -54,6 +80,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   bg: "theme",
   dock: "left",
   login: "classic",
+  loginFit: "actual",
 };
 
 /** Runs in <head> before the app: keep it tiny and dependency free. */
@@ -77,6 +104,9 @@ export function normalize(raw: Partial<Appearance> | null | undefined): Appearan
         : "theme",
     dock: DOCKS.includes(raw?.dock as Dock) ? (raw!.dock as Dock) : "left",
     login: LOGIN_IDS.includes(raw?.login as LoginId) ? (raw!.login as LoginId) : "classic",
+    loginFit: LOGIN_FITS.includes(raw?.loginFit as LoginFit)
+      ? (raw!.loginFit as LoginFit)
+      : "actual",
   };
 }
 
@@ -152,6 +182,7 @@ export const subscribeAppearance = (l: () => void) => (listeners.add(l), () => l
 export const setIconPack = (icons: IconPackId) => setAppearance({ icons });
 export const setBackground = (bg: string) => setAppearance({ bg });
 export const setDock = (dock: Dock) => setAppearance({ dock });
+export const setLoginFit = (loginFit: LoginFit) => setAppearance({ loginFit });
 export const setLogin = (login: LoginId) => setAppearance({ login });
 
 export function useAppearance() {

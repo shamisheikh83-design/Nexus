@@ -635,7 +635,7 @@ export const FIGURES: Record<string, Figure> = {
     file: "m-appearance-themes.jpg",
     alt: "Appearance: themes",
     w: 1440,
-    h: 1964,
+    h: 1996,
     callouts: [
       {
         n: 1,

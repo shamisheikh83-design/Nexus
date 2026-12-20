@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { useActions } from "./actions";
 import { Avatar, CategoryIcon, Combobox, NexusMark } from "./bits";
 import { DarkModeSwitch } from "./Appearance";
+import { FullscreenSwitch } from "./Fullscreen";
 import { LoginLayout } from "./LoginScreens";
 
 const DOCK_LABEL: Record<Dock, string> = {
@@ -430,6 +431,7 @@ function Sidebar({
           </Button>
         )}
         <DarkModeSwitch compact />
+        <FullscreenSwitch compact />
         <DockMenu />
         {member && (
           <span
@@ -590,7 +592,12 @@ function Sidebar({
               </p>
             </div>
           )}
-          {collapsed && <DarkModeSwitch compact />}
+          {collapsed && (
+            <>
+              <DarkModeSwitch compact />
+              <FullscreenSwitch compact />
+            </>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -602,7 +609,12 @@ function Sidebar({
             <LogOut />
           </Button>
         </div>
-        {!collapsed && <DarkModeSwitch className="mt-2.5 border-t border-sidebar-border pt-2.5" />}
+        {!collapsed && (
+          <div className="mt-2.5 border-t border-sidebar-border pt-1.5">
+            <DarkModeSwitch />
+            <FullscreenSwitch />
+          </div>
+        )}
       </div>
     </aside>
   );
@@ -741,6 +753,7 @@ function MobileBar() {
               </p>
             )}
             <DarkModeSwitch className="px-1" />
+            <FullscreenSwitch className="px-1" />
             <button
               type="button"
               onClick={signOut}
